@@ -837,7 +837,9 @@ public sealed class Issue125GameMenuTests : IDisposable
         var justBelowLevel2 = CyberDefenseLevelPolicy.GetCumulativeXpThreshold(2) - 1;
         await using var f = await MenuFixture.CreateAsync(this, new(CumulativeXp: justBelowLevel2));
         await f.StartAsync();
-        Assert.DoesNotContain("upgrade-nav-btn", await f.RenderedHtmlAsync());
+        var beforeDiscovery = MenuFixture.Header(await f.RenderedHtmlAsync());
+        Assert.DoesNotContain("upgrade-nav-btn", beforeDiscovery);
+        Assert.DoesNotContain("game-hub-btn", beforeDiscovery);
 
         await f.SubmitAsync(correct: true);
         var progression = await f.Store.GetProgressionAsync();
@@ -850,12 +852,16 @@ public sealed class Issue125GameMenuTests : IDisposable
         Assert.DoesNotContain("upgrade-nav-btn", header);
         Assert.DoesNotContain("header-sp-badge", header);
         Assert.DoesNotContain("pause-practice-btn", header);
+        Assert.DoesNotContain("game-hub-btn", header);
 
         // Issue #123: the first opportunity also opens the one-time Upgrade spotlight, which the menu never stacks on.
         // Its explicit Later releases the held answer; the menu then offers Upgrade as well.
         Assert.True(f.Field<bool>("_isUpgradeSpotlightOpen"));
         Assert.False(f.CanOpenGameMenu);
         await f.InvokeAsync("DismissUpgradeSpotlight");
+        var afterDiscovery = MenuFixture.Header(await f.RenderedHtmlAsync());
+        Assert.Equal(2, Regex.Matches(afterDiscovery, "<button").Count);
+        Assert.Contains("game-hub-btn", afterDiscovery);
         await f.OpenMenuAsync();
         Assert.Contains("pause-upgrade-btn", MenuFixture.Menu(await f.RenderedHtmlAsync()));
         Assert.Equal(progression, await f.Store.GetProgressionAsync());

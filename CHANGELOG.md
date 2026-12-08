@@ -9,9 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Issue #146 Separate Game Hub and Main Menu
+
+- **Added** a localized Game Hub with a shield and circuit icon immediately to the left of the hamburger Main Menu in Cyber Defense. The Game Hub appears after the first earned upgrade opportunity.
+- **Changed** pause navigation so either menu freezes practice immediately. The Game Hub offers Continue and Upgrade Terminal. Main Menu keeps Continue, Settings, Progress & Statistics, Tutorial & Help, and Upgrade Terminal after discovery. Closing the terminal returns to the paused menu that opened it.
+
 ### Issue #139 Menu-Only Upgrade Terminal Access and Five-Step Tutorial & Help (Unreleased)
 
-- **Changed (Upgrade header action removal)**: Removed the separate top-right `Upgrade` navigation button (`upgrade-nav-btn`), its SP badge (`header-sp-badge`), and obsolete header spotlight target (`upgrade-header`) from `Home.razor` and CSS. The gameplay header now contains exactly one navigation control: the pause/game menu button (`pause-practice-btn`). Responsive header geometry and keypad touch targets are preserved.
+- **Changed (Upgrade header action removal)**: Removed the separate top-right `Upgrade` navigation button (`upgrade-nav-btn`), its SP badge (`header-sp-badge`), and obsolete header spotlight target (`upgrade-header`). This left the Main Menu as the sole header control until Issue #146 introduced the Game Hub.
 - **Changed (Menu Upgrade Terminal)**: The Upgrade Terminal action (`pause-upgrade-btn`) is placed inside the paused Game Menu directly below "Tutorial & Help", guarded by the authoritative `IsUpgradeDiscovered` condition. Purchasing availability is not advertised before the real upgrade opportunity is discovered.
 - **Changed (First-Upgrade Onboarding)**: The one-time first-upgrade spotlight overlay (`UpgradeSpotlight`) now truthfully instructs "Menu → Upgrade Terminal" ("Menü → Upgrade-Terminal" / "Меню → Терминал улучшений") instead of pointing to an absent top-right header button. The existing "Later" and "Open Upgrades" actions, committed-answer barrier, and one-time trigger conditions remain preserved.
 - **Changed (Tutorial & Help)**: Extended the manually replayable Tutorial & Help (`CyberDefenseTutorial`) from 3 to 5 numbered guidance steps: (1) Enemy information and opponent status, (2) Solving math problems and the attack keypad, (3) System integrity, health and shields, (4) Upgrade Terminal access via the game menu, (5) Real combat abilities (Attack, Firewall, Critical Strike, Overdrive). Concise 3-step first-run onboarding remains preserved for new learners. Intro/story card remains separate.

@@ -45,14 +45,33 @@
                 </div>
             </div>
             <div class="practice-header-actions">
-                @* Issue #125: the single Menu control replaces Pause and Settings; it opens the ManualPause menu. *@
                 @if (CanOpenGameMenu)
                 {
+                    @if (CanOfferMenuUpgrades)
+                    {
+                        <button type="button"
+                                class="button button-secondary game-hub-btn"
+                                title='@Localizer["GameHub_Title"]'
+                                aria-label='@Localizer["GameHub_Title"]'
+                                aria-haspopup="dialog"
+                                @onkeydown:stopPropagation="true"
+                                @onclick="OpenGameHub">
+                            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+                                 stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 2.5 21 6v5c0 5-3.5 8.5-9 10.5C6.5 19.5 3 16 3 11V6Z" />
+                                <path d="M12 16v-3l-3-2V8m3 5 3-2V8" />
+                                <circle cx="9" cy="7.5" r="0.8" />
+                                <circle cx="15" cy="7.5" r="0.8" />
+                            </svg>
+                            <span class="game-menu-label">@Localizer["GameHub_Title"]</span>
+                        </button>
+                    }
                     <button type="button"
                             class="button button-pause pause-practice-btn"
                             title='@Localizer["GameMenu_OpenAriaLabel"]'
                             aria-label='@Localizer["GameMenu_OpenAriaLabel"]'
                             aria-haspopup="dialog"
+                            @onkeydown:stopPropagation="true"
                             @onclick="OpenGameMenu">
                         <span class="game-menu-icon" aria-hidden="true">
                             <span class="game-menu-icon-bar"></span>
@@ -101,8 +120,12 @@
                    spotlight context instead of the menu; the menu returns when the tutorial closes. *@
                 @if (Session.PracticeGate != PracticeGateState.Running && !IsTutorialOverGameMenu)
                 {
-                    // Issue #125: the ManualPause gate is the cyber main menu itself, never a second stacked dialog.
                     var isGameMenu = Session.PracticeGate == PracticeGateState.ManualPause;
+                    var isGameHub = IsGameHubOpen;
+                    var pauseIdentity = CurrentPracticeGateIdentity;
+                    var terminalRevision = _terminalOpeningRevision;
+                    Action continuePractice = () => ContinuePracticeGate(pauseIdentity, terminalRevision);
+                    Func<Task> openUpgrade = () => OpenUpgradeFromPausedMenuAsync(pauseIdentity, terminalRevision);
                     <section class="@(isGameMenu ? "practice-overlay game-menu-overlay practice-gate-overlay" : "practice-overlay practice-gate-overlay")"
                              role="dialog"
                              aria-modal="true"
@@ -110,11 +133,11 @@
                              inert="@(_isUpgradeTerminalOpen || _isTutorialOpen ? true : null)"
                              aria-hidden="@(_isUpgradeTerminalOpen || _isTutorialOpen ? "true" : null)">
                         <div class="@(isGameMenu ? "practice-overlay-content game-menu-panel" : "practice-overlay-content")">
-                            @if (isGameMenu)
+                            @if (isGameMenu && !isGameHub)
                             {
                                 <p class="game-menu-kicker">@Localizer["GameMenu_Kicker"]</p>
                             }
-                            <h2 id="practice-gate-title">@PracticeGateTitle</h2>
+                            <h2 id="practice-gate-title">@(isGameHub ? Localizer["GameHub_Title"] : PracticeGateTitle)</h2>
                             @if (Session.PracticeGate == PracticeGateState.InitialReadyGate && Session.HasCompletedPracticeHistory)
                             {
                                 <section class="ready-progress-overview" aria-labelledby="ready-progress-title">
@@ -140,12 +163,22 @@
                             <button type="button"
                                     @ref="_primaryOverlayButton"
                                     class="button button-primary practice-overlay-action"
-                                    @onclick="StartOrResumePractice">
+                                    @onkeydown:stopPropagation="true"
+                                    @onclick="continuePractice">
                                 @PracticeGateAction
                             </button>
-                            @if (isGameMenu)
+                            @if (isGameHub)
                             {
-                                // Secondary actions keep their own Enter: the global Enter is the menu's Continue only.
+                                @if (CanOfferMenuUpgrades)
+                                {
+                                    <button type="button" class="button button-secondary game-menu-action pause-upgrade-btn"
+                                            @onclick="openUpgrade"
+                                            @onkeydown:stopPropagation="true">@Localizer["UpgradeTerminal_Title"]</button>
+                                }
+                            }
+                            else if (isGameMenu)
+                            {
+                                // Each action owns Enter when it has focus.
                                 <nav class="game-menu-actions" aria-label='@Localizer["GameMenu_ActionsAriaLabel"]'>
                                     <a href="settings" class="button button-secondary game-menu-action game-menu-settings" @onkeydown:stopPropagation="true">@Localizer["Settings_Title"]</a>
                                     <button type="button" class="button button-secondary game-menu-action game-menu-progress-toggle" aria-expanded="@(_isMenuProgressExpanded ? "true" : "false")" aria-controls="game-menu-progress" @onclick="ToggleMenuProgress" @onkeydown:stopPropagation="true">@Localizer["GameMenu_Progress"]</button>
@@ -198,9 +231,11 @@
                                     {
                                         <button type="button" class="button button-secondary game-menu-action game-menu-tutorial" @onclick="OpenTutorialFromMenu" @onkeydown:stopPropagation="true">@Localizer["GameMenu_Tutorial"]</button>
                                     }
-                                    @if (IsCyberDefenseActive && IsUpgradeDiscovered)
+                                    @if (CanOfferMenuUpgrades)
                                     {
-                                        <button type="button" class="button button-secondary game-menu-action pause-upgrade-btn" @onclick="OpenUpgradeTerminalAsync" @onkeydown:stopPropagation="true">@Localizer["UpgradeTerminal_Title"]</button>
+                                        <button type="button" class="button button-secondary game-menu-action pause-upgrade-btn"
+                                                @onclick="openUpgrade"
+                                                @onkeydown:stopPropagation="true">@Localizer["UpgradeTerminal_Title"]</button>
                                     }
                                 </nav>
                             }
@@ -495,7 +530,10 @@
             </main>
             @if (_isUpgradeTerminalOpen && _upgradeTerminalViewModel is not null)
             {
-                <UpgradeTerminal ViewModel="_upgradeTerminalViewModel" IsGuidedOnboarding="_isUpgradeOnboardingGuided" OnClose="CloseUpgradeTerminal" />
+                var openingRevision = _terminalOpeningRevision;
+                <UpgradeTerminal @key="openingRevision" ViewModel="_upgradeTerminalViewModel"
+                                 IsGuidedOnboarding="_isUpgradeOnboardingGuided"
+                                 OnClose="() => CloseUpgradeTerminalForOpeningAsync(openingRevision)" />
             }
             @if (IsCyberDefenseActive && Ceremony.IsBlocking)
             {
@@ -600,6 +638,7 @@
 
     private UpgradeTerminalViewModel? _upgradeTerminalViewModel;
     private bool _isUpgradeTerminalOpen;
+    private long _terminalOpeningRevision;
     private bool _wasTimingSuspendedByTerminal;
     private bool _isDisposed;
     private readonly CancellationTokenSource _presentationLifetime = new();
@@ -1103,6 +1142,8 @@
         {
             return;
         }
+
+        if (e.Repeat && IsGameMenuOpen) return;
 
         if (_startupFailed)
         {
@@ -1801,9 +1842,18 @@
         SyncPracticeGateCopy();
     }
 
+    private void ContinuePracticeGate(PracticeGatePresentationIdentity identity, long terminalRevision)
+    {
+        if (identity == CurrentPracticeGateIdentity && terminalRevision == _terminalOpeningRevision &&
+            Session.PracticeGate != PracticeGateState.Running)
+        {
+            StartOrResumePractice();
+        }
+    }
+
     private void StartOrResumePractice()
     {
-        if (_isTutorialOpen)
+        if (_isTutorialOpen || _isUpgradeTerminalOpen || _isDisposed || (IsGameMenuOpen && !Session.IsAppForeground))
         {
             return;
         }
@@ -2035,8 +2085,8 @@
 
     private bool CanPausePractice => IsAnswerEntryVisible && !_isSubmitting && !_isUpgradeTerminalOpen && !_isTutorialOpen && !_isUpgradeSpotlightOpen && _activeOperationUnlock is null;
 
-    // Issue #125: the menu has no open flag of its own. It is the ManualPause gate of the session, so opening it is
-    // the authoritative PausePractice and only the explicit Continue (StartOrResumePractice) leaves it.
+    // Both views belong to the same ManualPause activation. A remounted Home falls back to Main Menu.
+    private PracticeGatePresentationIdentity? _gameHubPauseIdentity;
     private bool _isMenuProgressExpanded;
     private IDisposable? _backRegistration;
 
@@ -2044,16 +2094,23 @@
         !_startupFailed && Session.IsInitialized && Session.CurrentFact is not null &&
         Session.PracticeGate == PracticeGateState.ManualPause;
 
+    private PracticeGatePresentationIdentity CurrentPracticeGateIdentity =>
+        new(Session.LearnerStateGenerationRevision, Session.PracticeGateActivationRevision);
+
+    private bool IsGameHubOpen => IsGameMenuOpen && _gameHubPauseIdentity == CurrentPracticeGateIdentity;
+
     // Only the rendering changes: the session stays in ManualPause, timing stays frozen and the card stays inert.
     private bool IsTutorialOverGameMenu => _isTutorialOpen && IsGameMenuOpen;
 
     private bool CanOpenGameMenu => CanPausePractice && !_isDisposed && !Ceremony.IsBlocking && Session.IsAppForeground;
 
     private bool IsUpgradeDiscovered => _upgradeTerminalViewModel?.IsUpgradeDiscovered == true;
+    private bool CanOfferMenuUpgrades => IsCyberDefenseActive && IsUpgradeDiscovered;
 
     // The same guards as an in-place tutorial replay, evaluated before a replay is requested.
     private bool CanOfferTutorialFromMenu =>
         IsGameMenuOpen &&
+        !IsGameHubOpen &&
         IsCyberDefenseActive &&
         !_isTutorialOpen &&
         !_isUpgradeTerminalOpen &&
@@ -2063,20 +2120,25 @@
         Session.IsAppForeground &&
         Session.InteractionState == SessionInteractionState.AwaitingAnswer;
 
-    private void OpenGameMenu()
+    private void OpenGameMenu() => OpenPausedMenu(openHub: false);
+
+    private void OpenGameHub() => OpenPausedMenu(openHub: true);
+
+    private void OpenPausedMenu(bool openHub)
     {
-        if (!CanOpenGameMenu)
+        if (!CanOpenGameMenu || (openHub && !CanOfferMenuUpgrades))
         {
             return;
         }
 
         _isMenuProgressExpanded = false;
         PausePractice();
+        _gameHubPauseIdentity = openHub && IsGameMenuOpen ? CurrentPracticeGateIdentity : null;
     }
 
     private void ToggleMenuProgress()
     {
-        if (!IsGameMenuOpen || _isUpgradeTerminalOpen || _isTutorialOpen)
+        if (!IsGameMenuOpen || IsGameHubOpen || _isUpgradeTerminalOpen || _isTutorialOpen || !Session.IsAppForeground)
         {
             return;
         }
@@ -2157,6 +2219,10 @@
         return false;
     }
 
+    private Task OpenUpgradeFromPausedMenuAsync(PracticeGatePresentationIdentity identity, long terminalRevision) =>
+        IsGameMenuOpen && identity == CurrentPracticeGateIdentity && terminalRevision == _terminalOpeningRevision &&
+        CanOfferMenuUpgrades ? OpenUpgradeTerminalAsync() : Task.CompletedTask;
+
     private async Task OpenUpgradeTerminalAsync()
     {
         if (_isUpgradeTerminalOpen || _isSubmitting || _isDisposed || _isTutorialOpen)
@@ -2164,21 +2230,16 @@
             return;
         }
 
-        if (_activeOperationUnlock is not null)
+        if (_activeOperationUnlock is not null || !Session.IsAppForeground)
         {
             return;
         }
 
         var guidedGate = _isUpgradeSpotlightOpen ? _committedPresentationGate : null;
 
-        // Issue #123: the spotlighted header control and the spotlight's own action both acknowledge the spotlight by
-        // opening the real terminal; the gate stays open until that terminal closes.
+        // The spotlight's Open action leads to the same terminal. Its acknowledgement gate stays held until Close.
         if (_isUpgradeSpotlightOpen)
         {
-            if (!Session.IsAppForeground)
-            {
-                return;
-            }
             _isUpgradeSpotlightOpen = false;
             _isUpgradeOnboardingGuided = true;
         }
@@ -2187,6 +2248,7 @@
         _wasTimingSuspendedByTerminal = Session.IsTimingActive;
         Session.PauseItemTiming();
 
+        var openingRevision = ++_terminalOpeningRevision;
         _isUpgradeTerminalOpen = true;
         _shouldFocusInput = false;
 
@@ -2199,7 +2261,7 @@
         }
         catch
         {
-            if (_isDisposed) return;
+            if (_isDisposed || !_isUpgradeTerminalOpen || openingRevision != _terminalOpeningRevision) return;
             if (guidedGate is not null && !IsCurrentCommittedPresentation(guidedGate))
             {
                 // Reset/replacement owns the new session's timing. Do not revive the old gate or surface.
@@ -2220,11 +2282,18 @@
             return;
         }
 
-        await InvokeAsync(StateHasChanged);
+        if (!_isDisposed && _isUpgradeTerminalOpen && openingRevision == _terminalOpeningRevision)
+        {
+            await InvokeAsync(StateHasChanged);
+        }
     }
+
+    private Task CloseUpgradeTerminalForOpeningAsync(long openingRevision) =>
+        openingRevision == _terminalOpeningRevision ? CloseUpgradeTerminal() : Task.CompletedTask;
 
     private async Task CloseUpgradeTerminal()
     {
+        if (_isDisposed || !_isUpgradeTerminalOpen) return;
         CloseUpgradeTerminalCore(releasePauseOnly: false);
         // Issue #123: closing the terminal opened from the spotlight is the last acknowledgement of its gate.
         await ReleaseCommittedPresentationGateAsync();

@@ -940,13 +940,12 @@ select:disabled {
     gap: clamp(0.5rem, 1.5vh, 1rem);
 }
 
-/* Issue #125: the actions never shrink under the Menu control and keep its height while it is hidden (terminal,
-   tutorial, feedback), so the header and the question below it do not move when the menu becomes unavailable. */
+/* Reserve the header control height while the actions are hidden by a modal or feedback. */
 .practice-header-actions {
     display: flex;
     flex-shrink: 0;
     min-width: 0;
-    min-height: 2.75rem;
+    min-height: max(44px, 2.75rem);
     align-items: center;
     gap: clamp(0.35rem, 1vw, 0.6rem);
 }
@@ -1010,14 +1009,14 @@ select:disabled {
     }
 }
 
-/* Issue #125: the single header Menu control. It keeps the amber pause treatment because opening it pauses. */
-.pause-practice-btn {
+.pause-practice-btn,
+.game-hub-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.4rem;
-    min-width: 2.75rem;
-    min-height: 2.75rem;
+    min-width: max(44px, 2.75rem);
+    min-height: max(44px, 2.75rem);
     padding: 0.2rem 0.7rem;
     font-size: clamp(0.8rem, 1.2vw, 0.9rem);
     font-weight: 800;
@@ -1033,6 +1032,10 @@ select:disabled {
 
 .pause-practice-btn.button-pause:not(:disabled):hover {
     background: var(--color-pause-hover);
+}
+
+.game-hub-btn svg {
+    flex-shrink: 0;
 }
 
 .game-menu-icon {
@@ -1052,13 +1055,14 @@ select:disabled {
     border-radius: 1px;
 }
 
-/* Narrow phones keep the icon-only control; the accessible name still says "Menu". */
+/* Narrow phones use icon-only controls with localized accessible names. */
 @media (max-width: 440px) {
-    .pause-practice-btn .game-menu-label {
+    .practice-header-actions .game-menu-label {
         display: none;
     }
 
-    .pause-practice-btn {
+    .pause-practice-btn,
+    .game-hub-btn {
         padding: 0.2rem;
     }
 }
