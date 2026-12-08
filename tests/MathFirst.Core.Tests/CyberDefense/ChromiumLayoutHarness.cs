@@ -58,6 +58,7 @@ internal static class ChromiumLayoutHarness
         new("b-mf-hud", ".cyber-defense-hud", ReadRepositoryFile("src", "MathFirst.App", "Components", "Training", "CyberDefenseHud.razor.css")),
         new("b-mf-upgrade", ".upgrade-terminal-dialog", ReadRepositoryFile("src", "MathFirst.App", "Components", "Training", "UpgradeTerminal.razor.css")),
         new("b-mf-ceremony", ".combat-ceremony-overlay", ReadRepositoryFile("src", "MathFirst.App", "Components", "Training", "CyberDefenseCeremony.razor.css")),
+        new("b-mf-combat-vfx", ".combat-vfx", ReadRepositoryFile("src", "MathFirst.App", "Components", "Training", "CyberDefenseCombatEffect.razor.css")),
         // Issue #123: each component renders a backdrop and a dialog as siblings; both carry the component scope.
         new("b-mf-spotlight", ".upgrade-spotlight-backdrop, .upgrade-spotlight-overlay", ReadRepositoryFile("src", "MathFirst.App", "Components", "Training", "UpgradeSpotlight.razor.css")),
         new("b-mf-unlock", ".operation-unlock-backdrop, .operation-unlock-dialog", ReadRepositoryFile("src", "MathFirst.App", "Components", "Training", "OperationUnlockAnnouncement.razor.css")),
@@ -761,6 +762,75 @@ internal static class ChromiumLayoutHarness
             return result;
         }
 
+        async function combatEffectProbe(d, w) {
+            const q = s => d.querySelector(s);
+            const effect = q('.combat-vfx');
+            const art = q('.combat-vfx-defeated-art');
+            const opponent = q('.scene-opponent-image');
+            const ring = q('.combat-vfx-ring, .combat-vfx-shield-icon, .combat-vfx-miss-mark');
+            const sparks = [...d.querySelectorAll('.combat-vfx-spark')];
+            if (!effect) return { present: false };
+            await Promise.all([...d.images].filter(el => el.src.startsWith('data:')).map(el => el.decode()));
+
+            const tracked = ['.scene-stage', '.scene-artwork-wrapper', '.enemy-hp-bar', '.player-hp-bar', '.expression-row',
+                '.answer-input', '.numeric-keypad', '.feedback-expression', '.practice-overlay-action', '.combat-ceremony-card',
+                '.ceremony-result-heading', '.recap-metrics', '.ceremony-continue'];
+            const positions = () => Object.fromEntries(tracked.map(s => [s, rectOf(q(s))]));
+            const anchor = effect.parentElement;
+            const er = rectOf(effect), ar = rectOf(anchor);
+            const effectAnimations = effect.getAnimations({ subtree: true });
+            const sampleAnimations = [...effectAnimations, ...(opponent?.getAnimations() || [])];
+            for (const animation of sampleAnimations) {
+                animation.pause();
+                animation.currentTime = 0;
+            }
+            await Promise.all(sampleAnimations.map(animation => animation.ready));
+            const sample = fraction => {
+                for (const animation of sampleAnimations) {
+                    animation.currentTime = animation.effect.getComputedTiming().duration * fraction;
+                }
+                return {
+                    opacity: Number(w.getComputedStyle(effect).opacity),
+                    ringTransform: ring ? w.getComputedStyle(ring).transform : null,
+                    artOpacity: art ? Number(w.getComputedStyle(art).opacity) : null,
+                    artTransform: art ? w.getComputedStyle(art).transform : null,
+                    sparkTransform: sparks.length ? w.getComputedStyle(sparks[0]).transform : null,
+                    opponentTransform: opponent ? w.getComputedStyle(opponent).transform : null,
+                    sparkVisibility: sparks.length ? Math.max(...sparks.map(s => visibleFraction(w, s))) : null
+                };
+            };
+            const impact = sample(.18);
+            const spread = sample(.44);
+            const settled = sample(1);
+            sample(.25);
+
+            const result = {
+                present: true, kind: effect.dataset.combatEffect,
+                pointerEvents: w.getComputedStyle(effect).pointerEvents,
+                contained: er.left >= ar.left - 1 && er.right <= ar.right + 1 && er.top >= ar.top - 1 && er.bottom <= ar.bottom + 1,
+                hasCore: !!q('.combat-vfx-energy-core'), particleCount: sparks.length,
+                visibleParticles: sparks.filter(el => w.getComputedStyle(el).display !== 'none').length,
+                artReady: !art || art.naturalWidth > 0,
+                defeatedArtDisplay: art ? w.getComputedStyle(art).display : null,
+                recoilName: opponent ? w.getComputedStyle(opponent).animationName : null,
+                durationMs: effectAnimations.find(a => a.effect.target === effect)?.effect.getComputedTiming().duration ?? 0,
+                impact, spread, settled,
+                noHorizontalOverflow: d.documentElement.scrollWidth <= w.innerWidth + 1 && d.body.scrollWidth <= w.innerWidth + 1,
+                controls: (q('.combat-ceremony-overlay') ? ['.ceremony-continue']
+                    : ['.answer-input', '.numeric-keypad-button', '.practice-overlay-action']).map(s => {
+                    const target = q(s);
+                    if (!target) return null;
+                    target.scrollIntoView({ block: 'center', inline: 'nearest' });
+                    return { hit: hits(d, target), enabled: !target.disabled, label: target.textContent.trim() };
+                }).filter(Boolean)
+            };
+            const withEffect = positions();
+            effect.remove();
+            const withoutEffect = positions();
+            result.stableGeometry = JSON.stringify(withEffect) === JSON.stringify(withoutEffect);
+            return result;
+        }
+
         (async () => {
             try {
                 for (const scenario of MF_PAYLOAD.scenarios) {
@@ -773,6 +843,7 @@ internal static class ChromiumLayoutHarness
                         : scenario.probe === 'ceremony' ? ceremonyProbe(d, w) : scenario.probe === 'menu' ? menuProbe(d, w)
                         : scenario.probe === 'presentation' ? presentationProbe(d, w) : scenario.probe === 'combat' ? combatProbe(d, w)
                         : scenario.probe === 'radar' ? radarProbe(d, w) : scenario.probe === 'status' ? statusProbe(d, w)
+                        : scenario.probe === 'combat-vfx' ? await combatEffectProbe(d, w)
                         : scenario.probe === 'tutorial' ? tutorialProbe(d, w) : terminalProbe(d, w);
                     state.results.push({
                         id: scenario.id,

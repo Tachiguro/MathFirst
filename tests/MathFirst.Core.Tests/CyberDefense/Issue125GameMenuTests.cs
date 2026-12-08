@@ -1046,7 +1046,7 @@ public sealed class Issue125GameMenuTests : IDisposable
         Assert.DoesNotContain(".settings-nav-btn", css);
     }
 
-    private string CreateTempDirectory()
+    internal string CreateTempDirectory()
     {
         var directory = Path.Combine(Path.GetTempPath(), "MathFirstIssue125_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -1070,7 +1070,9 @@ public sealed class Issue125GameMenuTests : IDisposable
         bool AdditionMastered = false,
         // Issue #123: 21 synthetic correct setup attempts, so the next correct answer defeats the sector boss.
         bool PendingBossVictory = false,
-        ArithmeticOperation? MasteredOperation = null);
+        ArithmeticOperation? MasteredOperation = null,
+        Func<SqliteGameplayStore, Task>? SeedCombat = null,
+        TimeProvider? CombatEffectClock = null);
 
     internal sealed class MenuFixture : IAsyncDisposable
     {
@@ -1126,6 +1128,7 @@ public sealed class Issue125GameMenuTests : IDisposable
                     await store.ApplyAttemptTransactionAsync(new CyberDefensePendingIntentRecord("setup-" + i, "1+1", true, true, 1000, 0, DateTimeOffset.UnixEpoch));
                 }
                 await SeedAsync(store, options.CumulativeXp ?? CyberDefenseLevelPolicy.GetCumulativeXpThreshold(options.PlayerLevel));
+                if (options.SeedCombat is { } seedCombat) await seedCombat(store);
             }
 
             var progression = LearnerProgression.CreateFresh();
@@ -1158,6 +1161,7 @@ public sealed class Issue125GameMenuTests : IDisposable
 
             var services = new ServiceCollection()
                 .AddLogging()
+                .AddSingleton<TimeProvider>(options.CombatEffectClock ?? TimeProvider.System)
                 .AddSingleton(session)
                 .AddSingleton(ceremony)
                 .AddSingleton<IGameplayStore>(store)

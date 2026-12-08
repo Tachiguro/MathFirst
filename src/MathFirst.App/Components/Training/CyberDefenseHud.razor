@@ -77,34 +77,31 @@
             </div>
 
             <!-- Right: opponent artwork in its own clean area -->
-            <div class="scene-artwork-wrapper @(EffectiveModel.IsBoss ? "is-boss" : "") @OpponentScaleClass @ArtworkFeedbackClass" @key="@($"opponent-{EffectiveModel.FeedbackRevision}")">
-                <img src="@EffectiveModel.OpponentAssetPath"
+            <div class="scene-artwork-wrapper @(EffectiveModel.IsBoss ? "is-boss" : "") @OpponentScaleClass @ArtworkFeedbackClass">
+                <img @key="(nameof(OpponentFeedbackClass), AttackFeedback != CyberDefenseFeedbackKind.None ? CombatEffect?.Revision : null)"
+                     src="@EffectiveModel.OpponentAssetPath"
                      alt="@OpponentName"
-                     class="scene-opponent-image @OpponentFeedbackClass" />
+                     class="scene-opponent-image @OpponentFeedbackClass"
+                     style="@(AttackFeedback != CyberDefenseFeedbackKind.None ? $"animation-duration: {CombatEffect!.DurationMs}ms" : null)" />
                 <div class="scene-enemy-floor-glow @(EffectiveModel.IsBoss ? "boss-floor-glow" : "")" aria-hidden="true"></div>
-                @if (EffectiveModel.LastFeedback == CyberDefenseFeedbackKind.Hit)
+                @if (CombatEffect is { IsBossDefeat: false } effect && effect.FitsScene(EffectiveModel))
                 {
-                    <div class="battle-feedback-overlay hit-feedback-overlay" aria-hidden="true">
+                    <CyberDefenseCombatEffect @key="effect.Revision" Effect="effect" />
+                }
+                @if (AttackFeedback == CyberDefenseFeedbackKind.Hit)
+                {
+                    <div class="battle-feedback-overlay hit-feedback-overlay" @key="(nameof(AttackFeedback), CombatEffect!.Revision)" aria-hidden="true">
                         <div class="feedback-badge-group">
-                            <span class="battle-feedback-badge badge-hit">@Localizer["CyberDefense_Feedback_Hit"]</span>
-                            <span class="damage-number normal-damage">-@EffectiveModel.LastAppliedOpponentDamage HP</span>
+                            <span class="battle-feedback-badge badge-hit">-@CombatEffect!.OpponentDamage HP</span>
                         </div>
                     </div>
                 }
-                else if (EffectiveModel.LastFeedback == CyberDefenseFeedbackKind.CriticalHit)
+                else if (AttackFeedback == CyberDefenseFeedbackKind.CriticalHit)
                 {
-                    <div class="battle-feedback-overlay crit-feedback-overlay" aria-hidden="true">
+                    <div class="battle-feedback-overlay crit-feedback-overlay" @key="(nameof(AttackFeedback), CombatEffect!.Revision)" aria-hidden="true">
                         <div class="feedback-badge-group">
                             <span class="battle-feedback-badge badge-crit">@Localizer["CyberDefense_Feedback_CriticalHit"]</span>
-                            <span class="damage-number crit-damage">-@EffectiveModel.LastAppliedOpponentDamage HP</span>
-                        </div>
-                    </div>
-                }
-                else if (EffectiveModel.LastFeedback == CyberDefenseFeedbackKind.Blocked)
-                {
-                    <div class="battle-feedback-overlay blocked-feedback-overlay" aria-hidden="true">
-                        <div class="feedback-badge-group">
-                            <span class="battle-feedback-badge badge-blocked">@Localizer["CyberDefense_Feedback_Blocked"]</span>
+                            <span class="damage-number crit-damage">-@CombatEffect!.OpponentDamage HP</span>
                         </div>
                     </div>
                 }
@@ -273,6 +270,9 @@
     public CyberDefenseHudViewModel? ViewModel { get; set; }
 
     [Parameter]
+    public CyberDefenseCombatVisual? CombatEffect { get; set; }
+
+    [Parameter]
     public CyberDefenseEncounterState? State { get; set; }
 
     [Parameter]
@@ -362,21 +362,24 @@
         ? EffectiveModel.OpponentScaleClass
         : CyberDefenseOpponentScalePolicy.GetScaleClass(EffectiveModel.SectorNumber, EffectiveModel.OpponentIndex, EffectiveModel.NormalOpponentCount, EffectiveModel.IsSectorBoss, EffectiveModel.IsBoss);
 
-    private string ArtworkFeedbackClass => EffectiveModel.LastFeedback switch
+    private CyberDefenseFeedbackKind AttackFeedback => CombatEffect is { IsDefeat: false } effect && effect.FitsScene(EffectiveModel)
+        ? effect.AttackFeedback : CyberDefenseFeedbackKind.None;
+
+    private string ArtworkFeedbackClass => AttackFeedback switch
     {
         CyberDefenseFeedbackKind.CriticalHit => "feedback-crit-active",
         CyberDefenseFeedbackKind.Hit => "feedback-hit-active",
         _ => string.Empty
     };
 
-    private string OpponentFeedbackClass => EffectiveModel.LastFeedback switch
+    private string OpponentFeedbackClass => AttackFeedback switch
     {
         CyberDefenseFeedbackKind.CriticalHit => "opponent-crit-recoil",
         CyberDefenseFeedbackKind.Hit => "opponent-hit-recoil",
         _ => string.Empty
     };
 
-    private string RadarFeedbackClass => EffectiveModel.LastFeedback switch
+    private string RadarFeedbackClass => AttackFeedback switch
     {
         CyberDefenseFeedbackKind.CriticalHit => "radar-crit-burst",
         CyberDefenseFeedbackKind.Hit => "radar-hit-burst",

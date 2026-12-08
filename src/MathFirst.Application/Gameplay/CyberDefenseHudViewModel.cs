@@ -144,26 +144,10 @@ public sealed class CyberDefenseHudViewModel : IEquatable<CyberDefenseHudViewMod
             ? (int)Math.Round((double)Math.Clamp(playerCurrentHp, 0, playerMaxHp) / playerMaxHp * 100)
             : 0;
 
-        string opponentNameKey;
-        string opponentDescKey;
-        string opponentAssetPath;
+        var (opponentNameKey, opponentDescKey, opponentAssetPath) = GetOpponentProfile(opponentIndex, isBoss);
         // Presentation-only; sector-aware so early sector bosses (sectors 1-2) render at Boss tier.
         string opponentScaleClass = CyberDefenseOpponentScalePolicy.GetScaleClass(
             sector, opponentIndex, normalCount, isSectorBoss, isBoss);
-
-        if (isBoss)
-        {
-            opponentNameKey = "CyberDefense_Opponent_NexusOverlord";
-            opponentDescKey = "CyberDefense_Opponent_NexusOverlord_Desc";
-            opponentAssetPath = "images/cyber-defense/nexus-overlord.svg";
-        }
-        else
-        {
-            var profile = NormalOpponentProfiles[Math.Abs(opponentIndex) % NormalOpponentProfiles.Length];
-            opponentNameKey = profile.NameKey;
-            opponentDescKey = profile.DescKey;
-            opponentAssetPath = profile.AssetPath;
-        }
 
         CyberDefenseFeedbackKind lastFeedback = CyberDefenseFeedbackKind.None;
         int lastAppliedOpponentDamage = 0;
@@ -221,6 +205,18 @@ public sealed class CyberDefenseHudViewModel : IEquatable<CyberDefenseHudViewMod
             shieldCapacity: runState.ShieldCapacity,
             activeShields: runState.ActiveShields,
             shieldRechargeUnits: runState.ShieldRechargeUnits);
+    }
+
+    internal static (string NameKey, string DescriptionKey, string AssetPath) GetOpponentProfile(int opponentIndex, bool isBoss)
+    {
+        if (isBoss)
+        {
+            return ("CyberDefense_Opponent_NexusOverlord", "CyberDefense_Opponent_NexusOverlord_Desc",
+                "images/cyber-defense/nexus-overlord.svg");
+        }
+
+        var profile = NormalOpponentProfiles[Math.Abs(opponentIndex) % NormalOpponentProfiles.Length];
+        return (profile.NameKey, profile.DescKey, profile.AssetPath);
     }
 
     public static CyberDefenseHudViewModel FromEncounterState(CyberDefenseEncounterState state)

@@ -12,6 +12,10 @@
             @if (IsBossResult)
             {
                 <div class="ceremony-victory-flourish" aria-hidden="true"></div>
+                @if (CombatEffect is { IsBossDefeat: true } boss)
+                {
+                    <CyberDefenseCombatEffect @key="boss.Revision" Effect="boss" />
+                }
             }
             <h2 id="combat-ceremony-title" @ref="_heading" tabindex="-1">@Title</h2>
             @if (IsBossResult)
@@ -49,6 +53,7 @@
 @code {
     [Parameter] public CyberDefensePresentationStage Stage { get; set; }
     [Parameter] public CyberDefenseSectorRecap? Recap { get; set; }
+    [Parameter] public CyberDefenseCombatVisual? CombatEffect { get; set; }
     [Parameter] public int CompletedSector { get; set; }
     [Parameter] public bool CanContinue { get; set; }
     [Parameter] public long PresentationId { get; set; }

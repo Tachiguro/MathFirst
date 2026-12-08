@@ -1,0 +1,64 @@
+@using MathFirst.Application
+@using MathFirst.Application.Gameplay
+@inject ILocalizationService Localizer
+
+<div class="combat-vfx combat-vfx-@Effect.Kind @(Effect.IsIncorrect ? "combat-vfx-feedback" : null) @Effect.DefeatedScaleClass"
+     data-combat-effect="@Effect.Kind" data-combat-effect-id="@Effect.Revision"
+     style="--combat-vfx-duration: @(Effect.DurationMs)ms"
+     role="@(Effect.IsIncorrect ? "img" : null)" aria-label="@IncomingLabel"
+     aria-hidden="@(!Effect.IsIncorrect ? "true" : null)">
+    @if (Effect.IsIncorrect)
+    {
+        @if (Effect.AbsorbedDamage > 0)
+        {
+            <span class="combat-vfx-ring" aria-hidden="true"></span>
+            <svg class="combat-vfx-shield-icon" viewBox="0 0 32 36" fill="none" aria-hidden="true">
+                <path d="M16 3 28 8v9c0 7-5 12-12 16C9 29 4 24 4 17V8Z" stroke="currentColor" stroke-width="2.5" />
+                <path d="m18 9-7 10h5l-2 8 8-11h-5z" fill="currentColor" />
+            </svg>
+        }
+        else
+        {
+            <svg class="combat-vfx-miss-mark" viewBox="0 0 32 36" fill="none" aria-hidden="true">
+                <path d="m16 4 11 7v14l-11 7-11-7V11Z M12 14l8 8m0-8-8 8" stroke="currentColor" stroke-width="2" />
+            </svg>
+        }
+        @if (Effect.PlayerDamage > 0)
+        {
+            <span class="combat-vfx-loss" aria-hidden="true">-@Effect.PlayerDamage HP</span>
+        }
+    }
+    else
+    {
+        @if (Effect.IsDefeat)
+        {
+            <img src="@Effect.DefeatedAssetPath" alt="" class="combat-vfx-defeated-art" />
+        }
+        <span class="combat-vfx-ring"></span>
+        @if (Effect.Kind is "critical" or "boss-defeat")
+        {
+            <span class="combat-vfx-energy-core"></span>
+        }
+        @for (int index = 0; index < Effect.ParticleCount; index++)
+        {
+            int angle = index * 360 / Effect.ParticleCount + 12;
+            <span class="combat-vfx-spark" style="--spark-angle: @(angle)deg"></span>
+        }
+        @if (Effect.IsDefeat && !Effect.IsBossDefeat)
+        {
+            <span class="combat-vfx-defeat-damage">-@Effect.OpponentDamage HP</span>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CyberDefenseCombatVisual Effect { get; set; } = null!;
+
+    private string? IncomingLabel => (Effect.AbsorbedDamage > 0, Effect.PlayerDamage > 0) switch
+    {
+        (true, true) => $"{Localizer["CyberDefense_Feedback_Blocked"]}: {Effect.AbsorbedDamage} HP. -{Effect.PlayerDamage} HP",
+        (true, false) => $"{Localizer["CyberDefense_Feedback_Blocked"]}: {Effect.AbsorbedDamage} HP",
+        (false, true) => $"-{Effect.PlayerDamage} HP",
+        _ => null
+    };
+}
