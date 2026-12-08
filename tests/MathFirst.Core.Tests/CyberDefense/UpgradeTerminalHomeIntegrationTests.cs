@@ -643,7 +643,8 @@ public sealed class UpgradeTerminalHomeIntegrationTests : IDisposable
         // Must render UpgradeTerminal component
         Assert.Contains("<UpgradeTerminal", home, StringComparison.Ordinal);
         Assert.Contains("ViewModel=\"_upgradeTerminalViewModel\"", home, StringComparison.Ordinal);
-        Assert.Contains("OnClose=\"CloseUpgradeTerminal\"", home, StringComparison.Ordinal);
+        Assert.Contains("OnClose=\"() => CloseUpgradeTerminalForOpeningAsync(openingRevision)\"", home, StringComparison.Ordinal);
+        Assert.Contains("openingRevision == _terminalOpeningRevision ? CloseUpgradeTerminal()", home, StringComparison.Ordinal);
 
         // Must handle disposal of ViewModel
         Assert.Contains("_upgradeTerminalViewModel?.Dispose()", home, StringComparison.Ordinal);

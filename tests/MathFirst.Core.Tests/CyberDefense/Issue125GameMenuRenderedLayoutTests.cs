@@ -1,6 +1,7 @@
 namespace MathFirst.Core.Tests.CyberDefense;
 
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using MathFirst.Domain;
 using MathFirst.Domain.Curriculum;
 using MathFirst.Domain.CyberDefense;
@@ -21,6 +22,7 @@ public sealed class Issue125GameMenuRenderedLayoutTests : IDisposable
     [
         ("short-320x480", 320, 480),
         ("narrow-320x640", 320, 640),
+        ("phone-360x780", 360, 780),
         ("phone-384x744", 384, 744),
         ("landscape-744x384", 744, 384)
     ];
@@ -56,6 +58,7 @@ public sealed class Issue125GameMenuRenderedLayoutTests : IDisposable
                 ("fresh", new(Language: language, PlayerLevel: 1), false, 4),
                 // Upgrade discovered: the fifth entry is present.
                 ("discovered", new(Language: language, PlayerLevel: 6), false, 5),
+                ("hub", new(Language: language, PlayerLevel: 6), false, 2),
                 // Expanded progress with four operations and a three-digit level: the tallest menu.
                 ("expanded", new(Language: language, CumulativeXp: CyberDefenseLevelPolicy.GetCumulativeXpThreshold(120) + 98765,
                     Stage: CurriculumStage.Stage4_Division,
@@ -68,7 +71,8 @@ public sealed class Issue125GameMenuRenderedLayoutTests : IDisposable
             {
                 await using var fixture = await Issue125GameMenuTests.MenuFixture.CreateAsync(_suite, options);
                 await fixture.StartAsync();
-                await fixture.OpenMenuAsync();
+                if (name == "hub") await fixture.InvokeAsync("OpenGameHub");
+                else await fixture.OpenMenuAsync();
                 if (expand) await fixture.InvokeAsync("ToggleMenuProgress");
                 var html = await fixture.RenderedHtmlAsync();
                 Assert.Contains("game-menu-overlay", html);
@@ -103,6 +107,66 @@ public sealed class Issue125GameMenuRenderedLayoutTests : IDisposable
         Assert.True(violations.Count == 0, $"{violations.Count} rendered menu layout violation(s):\n" + string.Join("\n", violations.Take(80)));
     }
 
+    [Theory(Timeout = 480000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DiscoveredHeader_RenderedInChromium_AddsAReachableHubWithoutMovingPractice(bool reducedMotion)
+    {
+        const string hub = ".game-hub-btn";
+        const string menu = ".pause-practice-btn";
+        string[] unchanged = [".mathfirst-header", menu, ".training-top-region", ".expression-row",
+            ".answer-input", ".numeric-keypad", ".operation-progress-hud"];
+        var scenarios = new List<ChromiumLayoutHarness.Scenario>();
+        foreach (var language in Languages)
+        {
+            await using var fixture = await Issue125GameMenuTests.MenuFixture.CreateAsync(_suite, new(Language: language, PlayerLevel: 2));
+            await fixture.StartAsync();
+            var bothControls = await fixture.RenderedHtmlAsync();
+            var hubButton = Assert.Single(Regex.Matches(bothControls, @"<button\b[^>]*\bgame-hub-btn\b[^>]*>[\s\S]*?</button>")).Value;
+            var mainOnly = bothControls.Replace(hubButton, "", StringComparison.Ordinal);
+            foreach (var (viewport, width, height) in Viewports)
+            {
+                foreach (var theme in new[] { "light", "dark" })
+                {
+                    foreach (var largeText in new[] { false, true })
+                    {
+                        var id = $"{viewport}/{language}/{theme}/large={largeText}";
+                        scenarios.Add(new(id, "hud", width, height, language, theme, largeText, bothControls, null));
+                        scenarios.Add(new(id + "/baseline", "hud", width, height, language, theme, largeText, mainOnly, null));
+                    }
+                }
+            }
+        }
+
+        var results = (await ChromiumLayoutHarness.RunAsync(scenarios, reducedMotion, CreateTempDirectory()))
+            .ToDictionary(r => r.GetProperty("id").GetString()!, r => r.GetProperty("probe"), StringComparer.Ordinal);
+        foreach (var scenario in scenarios.Where(s => !s.Id.EndsWith("/baseline", StringComparison.Ordinal)))
+        {
+            var probe = results[scenario.Id];
+            var baseline = results[scenario.Id + "/baseline"];
+            var rects = probe.GetProperty("rects");
+            Assert.False(probe.GetProperty("horizontalOverflow").GetBoolean(), scenario.Id);
+            Assert.DoesNotContain(probe.GetProperty("overlaps").EnumerateArray(),
+                pair => pair.GetString()!.Contains(hub, StringComparison.Ordinal));
+            Assert.True(rects.GetProperty(hub).GetProperty("right").GetDouble() <= rects.GetProperty(menu).GetProperty("left").GetDouble(), scenario.Id);
+            foreach (var selector in new[] { hub, menu })
+            {
+                var rect = rects.GetProperty(selector);
+                Assert.True(rect.GetProperty("width").GetDouble() >= MinimumTarget &&
+                    rect.GetProperty("height").GetDouble() >= MinimumTarget, $"{scenario.Id} {selector}");
+                Assert.True(probe.GetProperty("hit").GetProperty(selector).GetBoolean(), $"{scenario.Id} {selector}");
+                Assert.True(probe.GetProperty("clip").GetProperty(selector).GetDouble() >= 0.99, $"{scenario.Id} {selector}");
+                Assert.False(probe.GetProperty("textOverflow").GetProperty(selector).GetBoolean(), $"{scenario.Id} {selector}");
+            }
+
+            foreach (var selector in unchanged)
+            {
+                Assert.Equal(baseline.GetProperty("rects").GetProperty(selector).GetRawText(), rects.GetProperty(selector).GetRawText());
+            }
+            Assert.Equal(baseline.GetProperty("keypad").GetRawText(), probe.GetProperty("keypad").GetRawText());
+        }
+    }
+
     private static void CheckScenario(string id, JsonElement probe, bool reducedMotion, List<string> violations)
     {
         if (!probe.GetProperty("present").GetBoolean()) { violations.Add($"{id}: menu not present"); return; }
@@ -112,6 +176,7 @@ public sealed class Issue125GameMenuRenderedLayoutTests : IDisposable
         if (probe.GetProperty("actionCount").GetInt32() != expectedActions) violations.Add($"{id}: {probe.GetProperty("actionCount").GetInt32()} actions, expected {expectedActions}");
         if (probe.GetProperty("practiceSurfacePresent").GetBoolean()) violations.Add($"{id}: keypad or answer field rendered under the menu");
         if (probe.GetProperty("headerMenuPresent").GetBoolean()) violations.Add($"{id}: header Menu button still offered while the menu is open");
+        if (probe.GetProperty("headerHubPresent").GetBoolean()) violations.Add($"{id}: header Hub button still offered while the menu is open");
         if (probe.GetProperty("progressExpanded").GetBoolean() != expanded) violations.Add($"{id}: progress expansion state differs");
         if (probe.GetProperty("horizontalOverflow").GetBoolean()) violations.Add($"{id}: horizontal page overflow (scrollWidth {probe.GetProperty("scrollWidth").GetInt32()})");
         if (probe.GetProperty("headingAtOpen").GetDouble() < 0.99) violations.Add($"{id}: menu heading not fully visible when opened ({probe.GetProperty("headingAtOpen").GetDouble():0.00})");

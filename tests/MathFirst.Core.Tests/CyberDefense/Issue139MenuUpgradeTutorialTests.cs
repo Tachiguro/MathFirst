@@ -36,10 +36,10 @@ public sealed class Issue139MenuUpgradeTutorialTests : IDisposable
     // =========================================================================
 
     [Theory]
-    [InlineData("en")]
-    [InlineData("de")]
-    [InlineData("ru")]
-    public async Task Header_HasNoUpgradeNavButton_EvenAfterUpgradeIsDiscovered(string language)
+    [InlineData("en", "Game Hub")]
+    [InlineData("de", "Spielzentrale")]
+    [InlineData("ru", "Игровой центр")]
+    public async Task Header_OffersLocalizedHubImmediatelyBeforeMainMenu_AfterDiscovery(string language, string hubTitle)
     {
         // PlayerLevel 2 starts with 1 earned SP, making upgrade discovered
         await using var f = await MenuFixture.CreateAsync(_suite, new(Language: language, PlayerLevel: 2));
@@ -54,10 +54,22 @@ public sealed class Issue139MenuUpgradeTutorialTests : IDisposable
         Assert.DoesNotContain("header-sp-badge", header);
         Assert.DoesNotContain("data-spotlight-id=\"upgrade-header\"", header);
 
-        // Exactly one header action: the Menu control
-        var menu = Regex.Matches(header, @"<button[^>]*class=""button button-pause pause-practice-btn""[^>]*>[\s\S]*?</button>");
-        Assert.Single(menu);
-        Assert.Single(Regex.Matches(header, "<button"));
+        var buttons = Regex.Matches(header, @"<button[^>]*>[\s\S]*?</button>");
+        Assert.Equal(2, buttons.Count);
+        Assert.Contains("game-hub-btn", buttons[0].Value);
+        Assert.Contains($"aria-label=\"{hubTitle}\"", buttons[0].Value);
+        Assert.Contains("aria-haspopup=\"dialog\"", buttons[0].Value);
+        Assert.Contains("pause-practice-btn", buttons[1].Value);
+        Assert.Contains($"aria-label=\"{f.Localizer["GameMenu_OpenAriaLabel"]}\"", buttons[1].Value);
+
+        await f.InvokeAsync("OpenGameHub");
+        var hub = MenuFixture.Menu(await f.RenderedHtmlAsync());
+        Assert.Contains($"<h2 id=\"practice-gate-title\">{hubTitle}</h2>", hub);
+        Assert.Contains(f.Localizer["GameMenu_Continue"], hub);
+        Assert.Single(Regex.Matches(hub, "pause-upgrade-btn"));
+        Assert.DoesNotContain("game-menu-settings", hub);
+        Assert.DoesNotContain("game-menu-progress", hub);
+        Assert.DoesNotContain("game-menu-tutorial", hub);
     }
 
     // =========================================================================

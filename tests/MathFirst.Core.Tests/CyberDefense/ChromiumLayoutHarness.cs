@@ -416,7 +416,7 @@ internal static class ChromiumLayoutHarness
 
         function hudProbe(d, w) {
             const q = s => d.querySelector(s);
-            const selectors = ['.mathfirst-header', '.mathfirst-title', '.upgrade-nav-btn', '.pause-practice-btn', '.header-sp-badge',
+            const selectors = ['.mathfirst-header', '.mathfirst-title', '.upgrade-nav-btn', '.game-hub-btn', '.pause-practice-btn', '.header-sp-badge',
                 '.player-shield-panel', '.player-hp-bar', '.player-hp-value', '.player-xp-cluster', '.player-level-label', '.player-xp-bar',
                 '.player-xp-value', '.shield-status-column', '.tactical-radar-widget', '.training-top-region', '.practice-layout',
                 '.expression-row', '.answer-input', '.numeric-keypad', '.operation-progress-hud'];
@@ -435,7 +435,8 @@ internal static class ChromiumLayoutHarness
             const pairs = [['.player-hp-bar', '.player-xp-bar'], ['.player-hp-value', '.player-level-label'], ['.player-hp-value', '.player-xp-value'],
                 ['.player-hp-bar', '.player-level-label'], ['.player-xp-bar', '.player-level-label'], ['.player-xp-bar', '.player-xp-value'],
                 ['.player-level-label', '.player-xp-value'], ['.upgrade-nav-btn', '.pause-practice-btn'], ['.mathfirst-title', '.upgrade-nav-btn'],
-                ['.mathfirst-title', '.pause-practice-btn'], ['.player-xp-cluster', '.tactical-radar-widget'], ['.shield-status-column', '.tactical-radar-widget']];
+                ['.mathfirst-title', '.pause-practice-btn'], ['.mathfirst-title', '.game-hub-btn'], ['.game-hub-btn', '.pause-practice-btn'],
+                ['.player-xp-cluster', '.tactical-radar-widget'], ['.shield-status-column', '.tactical-radar-widget']];
             const overlaps = pairs.filter(([a, b]) => overlap(rects[a], rects[b])).map(([a, b]) => a + ' x ' + b);
             const doc = d.documentElement;
             return {
@@ -672,6 +673,7 @@ internal static class ChromiumLayoutHarness
                 animationName: panel ? w.getComputedStyle(panel).animationName : null,
                 practiceSurfacePresent: !!q('.numeric-keypad') || !!q('.answer-input'),
                 headerMenuPresent: !!q('.mathfirst-header .pause-practice-btn'),
+                headerHubPresent: !!q('.mathfirst-header .game-hub-btn'),
                 progressExpanded: !!q('#game-menu-progress') && !q('#game-menu-progress').hidden,
                 horizontalOverflow: doc.scrollWidth > w.innerWidth + 1 || d.body.scrollWidth > w.innerWidth + 1,
                 scrollWidth: doc.scrollWidth
