@@ -18,6 +18,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <RazorComponent Include="..\..\src\MathFirst.App\Components\Training\CyberDefenseHud.razor" Link="CyberDefenseHud.razor" />
     <RazorComponent Include="..\..\src\MathFirst.App\Components\Training\CyberDefenseCeremony.razor" Link="CyberDefenseCeremony.razor" />
+    <RazorComponent Include="..\..\src\MathFirst.App\Components\Training\CyberDefenseCombatEffect.razor" Link="CyberDefenseCombatEffect.razor" />
     <RazorComponent Include="..\..\src\MathFirst.App\Components\Pages\Home.razor" Link="Home.razor" />
     <RazorComponent Include="..\..\src\MathFirst.App\Components\Training\UpgradeTerminal.razor" Link="UpgradeTerminal.razor" />
     <RazorComponent Include="..\..\src\MathFirst.App\Components\Training\OperationUnlockAnnouncement.razor" Link="OperationUnlockAnnouncement.razor" />

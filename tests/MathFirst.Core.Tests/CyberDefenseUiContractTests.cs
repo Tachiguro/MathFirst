@@ -540,7 +540,6 @@ public sealed class CyberDefenseUiContractTests
         // Feedback overlays in HUD
         Assert.Contains("hit-feedback-overlay", hud, StringComparison.Ordinal);
         Assert.Contains("crit-feedback-overlay", hud, StringComparison.Ordinal);
-        Assert.Contains("blocked-feedback-overlay", hud, StringComparison.Ordinal);
         Assert.Contains("CyberDefenseFeedbackKind", hud, StringComparison.Ordinal);
     }
 
@@ -801,10 +800,8 @@ public sealed class CyberDefenseUiContractTests
         // Feedback badges and numbers reside within overlay
         Assert.Contains("hit-feedback-overlay", hud, StringComparison.Ordinal);
         Assert.Contains("crit-feedback-overlay", hud, StringComparison.Ordinal);
-        Assert.Contains("blocked-feedback-overlay", hud, StringComparison.Ordinal);
         Assert.Contains("badge-hit", hud, StringComparison.Ordinal);
         Assert.Contains("badge-crit", hud, StringComparison.Ordinal);
-        Assert.Contains("badge-blocked", hud, StringComparison.Ordinal);
     }
 
     [Fact]

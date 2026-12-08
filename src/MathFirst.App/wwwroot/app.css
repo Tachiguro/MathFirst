@@ -1427,6 +1427,7 @@ select:disabled {
 }
 
 .feedback-dialog {
+    position: relative;
     border: 2px solid var(--color-danger-border);
     background: var(--color-danger-surface);
 }

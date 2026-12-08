@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Issue #143 Cyber Defense Combat Effects
+
+- Confirmed hits now produce a short recoil, an energy ring, sparks, and the actual damage. Critical strikes have a larger angular burst. Incorrect answers show a shield pulse on actual absorption and report any HP lost.
+- Defeated opponents disintegrate using their own artwork as the next wave becomes available. Sector bosses collapse inside the existing result card with Continue ready from its first appearance. Reduced Motion uses still cues. [Regression coverage](docs/TESTING.md#49-issue-143-combat-effects-and-opponent-disintegration)
+
 ### Issue #146 Separate Game Hub and Main Menu
 
 - **Added** a localized Game Hub with a shield and circuit icon immediately to the left of the hamburger Main Menu in Cyber Defense. The Game Hub appears after the first earned upgrade opportunity.

@@ -40,6 +40,7 @@
    is usable from the first frame. */
 .ceremony-victory {
     position: relative;
+    isolation: isolate;
     animation: ceremony-victory 900ms ease-out 1;
 }
 .ceremony-victory h2 {

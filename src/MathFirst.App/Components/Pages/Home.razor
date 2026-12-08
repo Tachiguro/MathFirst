@@ -26,6 +26,7 @@
 @inject IJSRuntime JSRuntime
 @inject IHapticFeedbackService HapticService
 @inject IAppBackNavigationCoordinator BackCoordinator
+@inject IServiceProvider Services
 
 <div class="training-host @(IsActiveGameplay ? "active-gameplay" : "") @(IsCalmMode ? "calm-mode" : "")" @onkeydown="HandleGlobalKeyDown" tabindex="0">
     <div class="mathfirst-container" data-spotlight-active="@ActiveSpotlightTarget">
@@ -345,6 +346,10 @@
                              role="dialog"
                              aria-modal="true"
                              aria-labelledby="feedback-dialog-title">
+                        @if (VisibleCombatEffect is { IsIncorrect: true } incoming)
+                        {
+                            <CyberDefenseCombatEffect @key="incoming.Revision" Effect="incoming" />
+                        }
                         <div class="practice-overlay-content">
                             <p class="feedback-expression">
                                 <span>@Session.CurrentFact.LeftOperand</span>
@@ -378,6 +383,7 @@
                     {
                         <div class="training-top-region" inert="@(_isUpgradeTerminalOpen ? true : null)" aria-hidden="@(_isUpgradeTerminalOpen ? "true" : null)">
                             <CyberDefenseHud ViewModel="CombatCoordinator.CurrentViewModel"
+                                             CombatEffect="@(VisibleCombatEffect is { IsIncorrect: false, IsBossDefeat: false } effect ? effect : null)"
                                              CriticalWindowMs="Session.CurrentFactCriticalHitThresholdMs"
                                              ActiveElapsedMs="Session.GetCurrentActiveElapsedMs()"
                                              TaskKey="@($"{Session.CurrentFact!.Id}_{Session.ItemReadyTimestamp}")"
@@ -538,6 +544,7 @@
             @if (IsCyberDefenseActive && Ceremony.IsBlocking)
             {
                 <CyberDefenseCeremony Stage="Ceremony.Stage" Recap="Ceremony.Recap" CompletedSector="Ceremony.CompletedSector"
+                                      CombatEffect="VisibleBossCombatEffect"
                                       CanContinue="Ceremony.CanContinue" PresentationId="Ceremony.PresentationId"
                                       OnContinue="HandleCeremonyContinue" />
             }
@@ -642,6 +649,11 @@
     private bool _wasTimingSuspendedByTerminal;
     private bool _isDisposed;
     private readonly CancellationTokenSource _presentationLifetime = new();
+    private readonly record struct CombatEffectContext(long LearnerGeneration, long GateRevision, long VisibilityRevision);
+    private CombatEffectContext _combatEffectContext;
+    private CyberDefenseCombatVisual? _combatEffect;
+    private CancellationTokenSource? _combatEffectExpiry;
+    private long _combatEffectVisibilityRevision;
     private readonly object _terminalRefreshLock = new();
     private Task? _terminalRefreshTask;
     private bool _hasQueuedTerminalRefresh;
@@ -831,6 +843,7 @@
 
     private void SyncStateWithSession()
     {
+        if (_combatEffect is not null && _combatEffectContext != CaptureCombatEffectContext()) ClearCombatEffect();
         if (_startupFailed)
         {
             return;
@@ -997,6 +1010,7 @@
         _backRegistration = null;
         Ceremony.Changed -= OnCeremonyChanged;
         _presentationLifetime.Cancel();
+        ClearCombatEffect();
         Ceremony.Cancel();
         // An unacknowledged presentation is dropped, never acknowledged: the committed answer stays held for re-entry.
         _committedPresentationGate = null;
@@ -1041,9 +1055,16 @@
 
     private void OnAppForegroundChanged(object? sender, EventArgs e)
     {
-        if (!Session.IsAppForeground) Ceremony.Cancel();
+        bool wentToBackground = !Session.IsAppForeground;
+        if (wentToBackground)
+        {
+            Interlocked.Increment(ref _combatEffectVisibilityRevision);
+            Ceremony.Cancel();
+        }
         _ = InvokeAsync(() =>
         {
+            if (wentToBackground && _combatEffectContext.VisibilityRevision != Volatile.Read(ref _combatEffectVisibilityRevision))
+                ClearCombatEffect();
             if (Session.IsAppForeground)
             {
                 SyncStateWithSession();
@@ -1266,6 +1287,7 @@
                 var wasEligibleAtSubmission = IsCyberDefenseActive;
                 var generation = Session.LearnerStateGenerationRevision;
                 var factRevision = Session.FactInstanceRevision;
+                var combatEffectContext = CaptureCombatEffectContext();
 
                 var eval = Session.SubmitAnswer(parsedAnswer);
                 var submissionId = eval.ChangeSet.SubmissionId;
@@ -1295,7 +1317,9 @@
                 CommittedPresentations? presentations = null;
                 if (Session.IsCurrentSubmissionCommitted)
                 {
-                    receipt = (await CombatCoordinator.ConsumeCommittedAttemptAsync(submissionId))?.Receipt;
+                    var consumption = await CombatCoordinator.ConsumeCommittedAttemptAsync(submissionId);
+                    receipt = consumption?.Receipt;
+                    ShowCombatEffect(consumption, combatEffectContext);
                     presentations = await ResolveCommittedPresentationsAsync(presentationBaseline, submissionId, generation);
                 }
 
@@ -1349,6 +1373,8 @@
             return;
         }
 
+        if (_combatEffect is { IsIncorrect: true }) ClearCombatEffect();
+
         if (Session.InteractionState == SessionInteractionState.TeachingIntervention)
         {
             if (_teachingDialog is not null && !_teachingDialog.IsUnlocked)
@@ -1383,6 +1409,7 @@
 
         var generation = Session.LearnerStateGenerationRevision;
         var factRevision = Session.FactInstanceRevision;
+        var combatEffectContext = CaptureCombatEffectContext();
         var isRevisionConflict = Session.LastPersistenceResult?.Status == PersistenceStatus.RevisionConflict;
         var rejectedSubmissionId = isRevisionConflict ? Session.LastEvaluation?.ChangeSet?.SubmissionId : null;
         var presentationBaseline = CaptureCommittedPresentationBaseline();
@@ -1422,7 +1449,9 @@
                 if (Session.IsCurrentSubmissionCommitted && Session.LastEvaluation?.ChangeSet is not null)
                 {
                     var submissionId = Session.LastEvaluation.ChangeSet.SubmissionId;
-                    receipt = (await CombatCoordinator.ConsumeCommittedAttemptAsync(submissionId))?.Receipt;
+                    var consumption = await CombatCoordinator.ConsumeCommittedAttemptAsync(submissionId);
+                    receipt = consumption?.Receipt;
+                    ShowCombatEffect(consumption, combatEffectContext);
                     presentations = await ResolveCommittedPresentationsAsync(presentationBaseline, submissionId, generation);
                 }
 
@@ -1469,7 +1498,72 @@
 
     private void OnCeremonyChanged()
     {
-        if (!_isDisposed) _ = InvokeAsync(StateHasChanged);
+        if (_isDisposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (VisibleBossCombatEffect is { } boss && _combatEffectExpiry is null)
+                ScheduleCombatEffectExpiry(boss);
+            StateHasChanged();
+        });
+    }
+
+    private CombatEffectContext CaptureCombatEffectContext() => new(Session.LearnerStateGenerationRevision,
+        Session.PracticeGateActivationRevision, Volatile.Read(ref _combatEffectVisibilityRevision));
+
+    private bool CanShowCombatEffect(CombatEffectContext context) =>
+        !_isDisposed && Session.IsAppForeground && IsCyberDefenseActive &&
+        Session.PracticeGate == PracticeGateState.Running && context == CaptureCombatEffectContext() &&
+        !_isTutorialOpen && !_isUpgradeTerminalOpen && !IsCommittedPresentationVisible;
+
+    private CyberDefenseCombatVisual? VisibleCombatEffect =>
+        _combatEffect is { } effect && CanShowCombatEffect(_combatEffectContext) &&
+        effect.Revision == CombatCoordinator.CurrentViewModel?.FeedbackRevision ? effect : null;
+
+    private CyberDefenseCombatVisual? VisibleBossCombatEffect =>
+        Ceremony.Stage == CyberDefensePresentationStage.Recap &&
+        VisibleCombatEffect is { IsBossDefeat: true } boss && boss.TargetSector == Ceremony.CompletedSector ? boss : null;
+
+    private void ShowCombatEffect(CyberDefenseConsumptionResult? consumption, CombatEffectContext context)
+    {
+        if (!CanShowCombatEffect(context) || consumption?.SubmissionId != Session.LastEvaluation?.ChangeSet.SubmissionId)
+            return;
+
+        var effect = CyberDefenseCombatVisual.FromConsumption(consumption, CombatCoordinator.CurrentViewModel?.FeedbackRevision ?? 0);
+        ClearCombatEffect();
+        if (effect is null) return;
+
+        _combatEffect = effect;
+        _combatEffectContext = context;
+        // A boss visual starts with the existing card. Looking up its recap must not consume the animation budget.
+        if (!effect.IsBossDefeat) ScheduleCombatEffectExpiry(effect);
+        StateHasChanged();
+    }
+
+    private void ScheduleCombatEffectExpiry(CyberDefenseCombatVisual effect)
+    {
+        _combatEffectExpiry = new CancellationTokenSource();
+        _ = ExpireCombatEffectAsync(effect, _combatEffectExpiry.Token);
+    }
+
+    private async Task ExpireCombatEffectAsync(CyberDefenseCombatVisual effect, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var clock = Services.GetService(typeof(TimeProvider)) as TimeProvider ?? TimeProvider.System;
+            await Task.Delay(TimeSpan.FromMilliseconds(effect.DurationMs + 100), clock, cancellationToken);
+            if (cancellationToken.IsCancellationRequested || _isDisposed || !ReferenceEquals(_combatEffect, effect)) return;
+            ClearCombatEffect();
+            StateHasChanged();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+    }
+
+    private void ClearCombatEffect()
+    {
+        _combatEffect = null;
+        _combatEffectExpiry?.Cancel();
+        _combatEffectExpiry?.Dispose();
+        _combatEffectExpiry = null;
     }
 
     private enum CommittedOutcome
@@ -1594,6 +1688,7 @@
             _committedPresentationGate = null;
             return false;
         }
+        ClearCombatEffect();
 
         Session.PauseItemTiming();
         _shouldFocusInput = _shouldFocusPrimaryOverlay = false;
@@ -1762,6 +1857,11 @@
             Ceremony.Cancel();
             return false;
         }
+        finally
+        {
+            if (_combatEffect is { IsBossDefeat: true } boss && boss.SubmissionId == receipt.SubmissionId && boss.ResetEpoch == receipt.ResetEpoch)
+                ClearCombatEffect();
+        }
     }
 
     // Explicit recovery of a committed correct answer whose recap was not acknowledged. It runs the same guarded
@@ -1836,6 +1936,7 @@
 
     private void PausePractice()
     {
+        ClearCombatEffect();
         Session.PausePractice();
         _shouldFocusInput = false;
         _shouldFocusPrimaryOverlay = true;
@@ -1857,12 +1958,14 @@
         {
             return;
         }
+        if (_combatEffect is not null && _combatEffectContext != CaptureCombatEffectContext()) ClearCombatEffect();
 
         var isStartingFromInitialReadyGate = Session.PracticeGate == PracticeGateState.InitialReadyGate;
         var shouldOpenTutorial = CanAutoPresentTutorial || CanPresentTutorialReplay;
 
         if (shouldOpenTutorial)
         {
+            ClearCombatEffect();
             Session.PauseItemTiming();
 
             if (isStartingFromInitialReadyGate)
@@ -2245,6 +2348,7 @@
         }
 
         // Synchronously pause timing before any await
+        ClearCombatEffect();
         _wasTimingSuspendedByTerminal = Session.IsTimingActive;
         Session.PauseItemTiming();
 
