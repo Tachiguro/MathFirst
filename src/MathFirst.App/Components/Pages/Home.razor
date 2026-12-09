@@ -31,7 +31,7 @@
 <div class="training-host @(IsActiveGameplay ? "active-gameplay" : "") @(IsCalmMode ? "calm-mode" : "")" @onkeydown="HandleGlobalKeyDown" tabindex="0">
     <div class="mathfirst-container" data-spotlight-active="@ActiveSpotlightTarget">
         <header class="mathfirst-header"
-                inert="@(_isUpgradeTerminalOpen || Ceremony.IsBlocking || _isTutorialOpen || _activeOperationUnlock is not null ? true : null)"
+                inert="@(_isUpgradeTerminalOpen || Ceremony.IsBlocking || _isTutorialOpen || _activeOperationUnlock is not null || IsSequencingCombatEffect ? true : null)"
                 aria-hidden="@(_isUpgradeTerminalOpen || Ceremony.IsBlocking || _isTutorialOpen || _activeOperationUnlock is not null ? "true" : null)">
             <div class="mathfirst-title-group">
                 <div class="brand-shield-emblem" aria-hidden="true">
@@ -265,14 +265,14 @@
                         </div>
                     </section>
                 }
-                else if (Session.InteractionState == SessionInteractionState.TeachingIntervention)
+                else if (!IsSequencingCombatEffect && Session.InteractionState == SessionInteractionState.TeachingIntervention)
                 {
                     <TeachingInterventionDialog Session="Session"
                                                 Localizer="Localizer"
                                                 OnAcknowledge="AdvanceAsync"
                                                 @ref="_teachingDialog" />
                 }
-                else if (Session.InteractionState == SessionInteractionState.SessionCheckIn && Session.PendingCheckIn is not null)
+                else if (!IsSequencingCombatEffect && !IsCyberDefenseActive && Session.InteractionState == SessionInteractionState.SessionCheckIn && Session.PendingCheckIn is not null)
                 {
                     <section class="practice-overlay checkin-dialog"
                              role="dialog"
@@ -323,7 +323,7 @@
                         </div>
                     </section>
                 }
-                else if (IsHeldCommittedAnswer)
+                else if (!IsSequencingCombatEffect && IsHeldCommittedAnswer)
                 {
                     <section class="practice-overlay feedback-dialog feedback-held"
                              role="dialog"
@@ -340,16 +340,12 @@
                         </div>
                     </section>
                 }
-                else if (IsAwaitingAcknowledgement && Session.LastEvaluation is not null)
+                else if (!IsSequencingCombatEffect && IsAwaitingAcknowledgement && Session.LastEvaluation is not null)
                 {
                     <section class="practice-overlay feedback-dialog @(Session.InteractionState == SessionInteractionState.TimeoutFeedback ? "feedback-timeout" : "feedback-incorrect")"
                              role="dialog"
                              aria-modal="true"
                              aria-labelledby="feedback-dialog-title">
-                        @if (VisibleCombatEffect is { IsIncorrect: true } incoming)
-                        {
-                            <CyberDefenseCombatEffect @key="incoming.Revision" Effect="incoming" />
-                        }
                         <div class="practice-overlay-content">
                             <p class="feedback-expression">
                                 <span>@Session.CurrentFact.LeftOperand</span>
@@ -383,7 +379,7 @@
                     {
                         <div class="training-top-region" inert="@(_isUpgradeTerminalOpen ? true : null)" aria-hidden="@(_isUpgradeTerminalOpen ? "true" : null)">
                             <CyberDefenseHud ViewModel="CombatCoordinator.CurrentViewModel"
-                                             CombatEffect="@(VisibleCombatEffect is { IsIncorrect: false, IsBossDefeat: false } effect ? effect : null)"
+                                             CombatEffect="VisibleCombatEffect"
                                              CriticalWindowMs="Session.CurrentFactCriticalHitThresholdMs"
                                              ActiveElapsedMs="Session.GetCurrentActiveElapsedMs()"
                                              TaskKey="@($"{Session.CurrentFact!.Id}_{Session.ItemReadyTimestamp}")"
@@ -403,7 +399,7 @@
                                                 AriaLabel='@(Session.HasEnforcedDeadline ? Localizer["Training_TimerAriaLabel", (int)Session.CurrentFactDeadlineSeconds] : Localizer["Training_TimerElapsedAriaLabel"])' />
                     }
 
-                    <div class="practice-layout" inert="@(_isUpgradeTerminalOpen ? true : null)" aria-hidden="@(_isUpgradeTerminalOpen ? "true" : null)">
+                    <div class="practice-layout" inert="@(_isUpgradeTerminalOpen || IsSequencingCombatEffect ? true : null)" aria-hidden="@(_isUpgradeTerminalOpen ? "true" : null)">
                         <div class="practice-interaction-column">
                             <div class="solve-to-attack-panel @(IsCalmMode ? "calm-mode" : "")" data-spotlight-id="expression-keypad">
                                 @if (IsCyberDefenseActive)
@@ -544,7 +540,6 @@
             @if (IsCyberDefenseActive && Ceremony.IsBlocking)
             {
                 <CyberDefenseCeremony Stage="Ceremony.Stage" Recap="Ceremony.Recap" CompletedSector="Ceremony.CompletedSector"
-                                      CombatEffect="VisibleBossCombatEffect"
                                       CanContinue="Ceremony.CanContinue" PresentationId="Ceremony.PresentationId"
                                       OnContinue="HandleCeremonyContinue" />
             }
@@ -650,8 +645,11 @@
     private bool _isDisposed;
     private readonly CancellationTokenSource _presentationLifetime = new();
     private readonly record struct CombatEffectContext(long LearnerGeneration, long GateRevision, long VisibilityRevision);
+    private readonly object _combatEffectGate = new();
     private CombatEffectContext _combatEffectContext;
     private CyberDefenseCombatVisual? _combatEffect;
+    private bool _isSequencingCombatEffect;
+    private bool IsSequencingCombatEffect => _isSequencingCombatEffect && VisibleCombatEffect is { RequiresSequentialCompletion: true };
     private CyberDefenseSoundFeedback? CombatSound => Services.GetService(typeof(CyberDefenseSoundFeedback)) as CyberDefenseSoundFeedback;
     private CancellationTokenSource? _combatEffectExpiry;
     private long _combatEffectVisibilityRevision;
@@ -695,16 +693,18 @@
     private bool IsCyberDefenseActive => CyberDefensePreferences.GetCyberDefenseEnabled();
     private bool IsCalmMode => !IsCyberDefenseActive;
 
-    // Layout only. The paused field behind a tutorial replayed over the menu keeps the in-game layout (Issue #136).
+    // Layout only. The paused field behind a tutorial replayed over the menu keeps the in-game layout (Issue #136),
+    // and sequenced combat VFX keep the active combat surface steady before feedback/recap opens (Issue #152).
     private bool IsActiveGameplay =>
         !_startupFailed &&
         Session.IsInitialized &&
         Session.CurrentFact is not null &&
         (Session.PracticeGate == PracticeGateState.Running || IsTutorialOverGameMenu) &&
         Session.InteractionState != SessionInteractionState.PersistenceFailure &&
-        Session.InteractionState != SessionInteractionState.TeachingIntervention &&
-        Session.InteractionState != SessionInteractionState.SessionCheckIn &&
-        !IsAwaitingAcknowledgement;
+        (IsSequencingCombatEffect ||
+         (Session.InteractionState != SessionInteractionState.TeachingIntervention &&
+          (IsCyberDefenseActive || Session.InteractionState != SessionInteractionState.SessionCheckIn) &&
+          !IsAwaitingAcknowledgement));
 
     private string GetExpressionSizeClass()
     {
@@ -793,6 +793,11 @@
                 finally { _isSubmitting = false; }
             }
             if (_isDisposed || Session.LearnerStateGenerationRevision != generation) return;
+            if (IsCyberDefenseActive && Session.InteractionState == SessionInteractionState.SessionCheckIn)
+            {
+                await Session.ContinuePracticeAsync(startTiming: false);
+            }
+            if (_isDisposed || Session.LearnerStateGenerationRevision != generation) return;
             var isTutorialPending = IsCyberDefenseActive &&
                 (!TutorialPreferences.GetTutorialCompleted() || CyberDefenseSessionState.IsTutorialReplayRequested);
 
@@ -821,6 +826,8 @@
     // a paused question stays paused underneath and only its explicit Continue resumes it.
     private void PresentTutorialInPlace()
     {
+        // Issue #152: any transient combat effect must already be cleared before a ceremony modal opens.
+        if (_combatEffect is not null) ClearCombatEffect();
         Session.PauseItemTiming();
         if (CanPresentTutorialReplay)
         {
@@ -1061,6 +1068,7 @@
         if (wentToBackground)
         {
             Interlocked.Increment(ref _combatEffectVisibilityRevision);
+            CancelCombatEffectTimer();
             Ceremony.Cancel();
         }
         _ = InvokeAsync(() =>
@@ -1154,8 +1162,8 @@
 
     private async Task HandleGlobalKeyDown(KeyboardEventArgs e)
     {
-        // Issue #123: an open presentation gate owns Enter through its own focused action; nothing underneath runs.
-        if (_isSubmitting || Ceremony.IsBlocking || _isTutorialOpen || _committedPresentationGate is not null) return;
+        // Issue #123 / #152: an open presentation gate or sequenced combat effect blocks background global Enter.
+        if (_isSubmitting || _isSequencingCombatEffect || Ceremony.IsBlocking || _isTutorialOpen || _committedPresentationGate is not null) return;
         if (e.Key is not "Enter" and not "NumpadEnter")
         {
             return;
@@ -1325,8 +1333,10 @@
                     receipt = consumption?.Receipt;
                     if (persistence.IsSuccess && CanShowCombatEffect(combatEffectContext))
                         sound?.PlayCommitted(soundSubmission, consumption);
-                    ShowCombatEffect(consumption, combatEffectContext);
+                    var shownEffect = ShowCombatEffect(consumption, combatEffectContext);
                     presentations = await ResolveCommittedPresentationsAsync(presentationBaseline, submissionId, generation);
+                    await AwaitSequencedCombatEffectAsync(shownEffect);
+                    if (_isDisposed || Session.LearnerStateGenerationRevision != generation) return;
                 }
 
                 var outcome = persistence.IsSuccess
@@ -1374,7 +1384,7 @@
 
     private async Task AdvanceAsync()
     {
-        if (_isSubmitting || Ceremony.IsBlocking || !IsAwaitingAcknowledgement)
+        if (_isSubmitting || _isSequencingCombatEffect || Ceremony.IsBlocking || !IsAwaitingAcknowledgement)
         {
             return;
         }
@@ -1393,6 +1403,11 @@
         else
         {
             await Session.AcknowledgeFeedbackAsync(startTiming: true);
+        }
+
+        if (IsCyberDefenseActive && Session.InteractionState == SessionInteractionState.SessionCheckIn)
+        {
+            await Session.ContinuePracticeAsync(startTiming: true);
         }
 
         if (Session.InteractionState != SessionInteractionState.SessionCheckIn)
@@ -1457,8 +1472,10 @@
                     var submissionId = Session.LastEvaluation.ChangeSet.SubmissionId;
                     var consumption = await CombatCoordinator.ConsumeCommittedAttemptAsync(submissionId);
                     receipt = consumption?.Receipt;
-                    ShowCombatEffect(consumption, combatEffectContext);
+                    var shownEffect = ShowCombatEffect(consumption, combatEffectContext);
                     presentations = await ResolveCommittedPresentationsAsync(presentationBaseline, submissionId, generation);
+                    await AwaitSequencedCombatEffectAsync(shownEffect);
+                    if (_isDisposed || Session.LearnerStateGenerationRevision != generation) return;
                 }
 
                 var outcome = await CompleteCommittedOutcomeAsync(receipt, presentations);
@@ -1505,12 +1522,7 @@
     private void OnCeremonyChanged()
     {
         if (_isDisposed) return;
-        _ = InvokeAsync(() =>
-        {
-            if (VisibleBossCombatEffect is { } boss && _combatEffectExpiry is null)
-                ScheduleCombatEffectExpiry(boss);
-            StateHasChanged();
-        });
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private CombatEffectContext CaptureCombatEffectContext() => new(Session.LearnerStateGenerationRevision,
@@ -1525,30 +1537,90 @@
         _combatEffect is { } effect && CanShowCombatEffect(_combatEffectContext) &&
         effect.Revision == CombatCoordinator.CurrentViewModel?.FeedbackRevision ? effect : null;
 
-    private CyberDefenseCombatVisual? VisibleBossCombatEffect =>
-        Ceremony.Stage == CyberDefensePresentationStage.Recap &&
-        VisibleCombatEffect is { IsBossDefeat: true } boss && boss.TargetSector == Ceremony.CompletedSector ? boss : null;
-
-    private void ShowCombatEffect(CyberDefenseConsumptionResult? consumption, CombatEffectContext context)
+    private CyberDefenseCombatVisual? ShowCombatEffect(CyberDefenseConsumptionResult? consumption, CombatEffectContext context)
     {
         if (!CanShowCombatEffect(context) || consumption?.SubmissionId != Session.LastEvaluation?.ChangeSet.SubmissionId)
-            return;
+            return null;
 
         var effect = CyberDefenseCombatVisual.FromConsumption(consumption, CombatCoordinator.CurrentViewModel?.FeedbackRevision ?? 0);
         ClearCombatEffect();
-        if (effect is null) return;
+        if (effect is null) return null;
 
         _combatEffect = effect;
         _combatEffectContext = context;
-        // A boss visual starts with the existing card. Looking up its recap must not consume the animation budget.
-        if (!effect.IsBossDefeat) ScheduleCombatEffectExpiry(effect);
+        if (effect.RequiresSequentialCompletion)
+        {
+            _isSequencingCombatEffect = true;
+        }
+        else
+        {
+            ScheduleCombatEffectExpiry(effect);
+        }
         StateHasChanged();
+        return effect;
+    }
+
+    private async Task AwaitSequencedCombatEffectAsync(CyberDefenseCombatVisual? effect)
+    {
+        if (effect is null || !effect.RequiresSequentialCompletion)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(_combatEffect, effect) || !CanShowCombatEffect(_combatEffectContext))
+        {
+            ClearMatchingCombatEffect(effect);
+            return;
+        }
+
+        CancellationTokenSource linked;
+        lock (_combatEffectGate)
+        {
+            if (_isDisposed || _presentationLifetime.IsCancellationRequested || !ReferenceEquals(_combatEffect, effect))
+            {
+                _isSequencingCombatEffect = false;
+                return;
+            }
+            _combatEffectExpiry?.Cancel();
+            _combatEffectExpiry?.Dispose();
+            linked = CancellationTokenSource.CreateLinkedTokenSource(_presentationLifetime.Token);
+            _combatEffectExpiry = linked;
+        }
+
+        try
+        {
+            var clock = Services.GetService(typeof(TimeProvider)) as TimeProvider ?? TimeProvider.System;
+            await Task.Delay(TimeSpan.FromMilliseconds(effect.DurationMs), clock, linked.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            // Fail-safe: a missing or faulted timer callback must never deadlock gameplay or withhold feedback/recap.
+        }
+        finally
+        {
+            ClearMatchingCombatEffect(effect);
+            if (!_isDisposed)
+            {
+                StateHasChanged();
+            }
+        }
     }
 
     private void ScheduleCombatEffectExpiry(CyberDefenseCombatVisual effect)
     {
-        _combatEffectExpiry = new CancellationTokenSource();
-        _ = ExpireCombatEffectAsync(effect, _combatEffectExpiry.Token);
+        CancellationTokenSource expiry;
+        lock (_combatEffectGate)
+        {
+            if (_isDisposed) return;
+            _combatEffectExpiry?.Cancel();
+            _combatEffectExpiry?.Dispose();
+            expiry = new CancellationTokenSource();
+            _combatEffectExpiry = expiry;
+        }
+        _ = ExpireCombatEffectAsync(effect, expiry.Token);
     }
 
     private async Task ExpireCombatEffectAsync(CyberDefenseCombatVisual effect, CancellationToken cancellationToken)
@@ -1564,12 +1636,31 @@
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
     }
 
+    private void CancelCombatEffectTimer()
+    {
+        CancellationTokenSource? expiry;
+        lock (_combatEffectGate)
+        {
+            expiry = _combatEffectExpiry;
+            _combatEffectExpiry = null;
+        }
+        try { expiry?.Cancel(); } catch (ObjectDisposedException) { }
+        expiry?.Dispose();
+    }
+
+    private void ClearMatchingCombatEffect(CyberDefenseCombatVisual effect)
+    {
+        if (ReferenceEquals(_combatEffect, effect))
+        {
+            ClearCombatEffect();
+        }
+    }
+
     private void ClearCombatEffect()
     {
         _combatEffect = null;
-        _combatEffectExpiry?.Cancel();
-        _combatEffectExpiry?.Dispose();
-        _combatEffectExpiry = null;
+        _isSequencingCombatEffect = false;
+        CancelCombatEffectTimer();
     }
 
     private enum CommittedOutcome
@@ -1616,9 +1707,23 @@
         // startTiming controls surface availability. Foreground and the explicit resume gate
         // remain authoritative, including when a ceremony was cancelled in the background.
         return Session.InteractionState == SessionInteractionState.CorrectFeedback &&
-            await Session.AdvanceAfterCorrectAnswerAsync(startTiming: true)
+            await AdvanceSessionPastCorrectAnswerAsync(startTiming: true)
             ? CommittedOutcome.Advanced
             : CommittedOutcome.NotAdvanced;
+    }
+
+    // Issue #152: automatic intermediate 20-attempt practice check-in interruptions are suppressed during active
+    // Cyber Defense combat while preserving underlying session metrics, Main Menu progress views, and Calm Mode check-ins.
+    private async Task<bool> AdvanceSessionPastCorrectAnswerAsync(bool startTiming)
+    {
+        var advanced = await Session.AdvanceAfterCorrectAnswerAsync(startTiming);
+        if (!advanced && IsCyberDefenseActive && Session.InteractionState == SessionInteractionState.SessionCheckIn)
+        {
+            await Session.ContinuePracticeAsync(startTiming);
+            return Session.InteractionState == SessionInteractionState.AwaitingAnswer;
+        }
+
+        return advanced;
     }
 
     private CommittedPresentationBaseline CaptureCommittedPresentationBaseline() => new(
@@ -1762,7 +1867,7 @@
         try
         {
             Session.SetPracticeSurfaceActive(true);
-            var advanced = await Session.AdvanceAfterCorrectAnswerAsync(startTiming: true);
+            var advanced = await AdvanceSessionPastCorrectAnswerAsync(startTiming: true);
             if (_isDisposed || Session.LearnerStateGenerationRevision != gate.Generation) return;
             if (advanced)
             {
@@ -1835,6 +1940,8 @@
     {
         if (receipt is null || !CyberDefensePresentationSequence.RequiresPresentation(receipt) || !IsCyberDefenseActive) return true;
         if (Ceremony.HasAcknowledged(receipt)) return true;
+        // Issue #152: any transient combat effect must already be cleared before a ceremony modal opens.
+        if (_combatEffect is not null) ClearCombatEffect();
         Session.PauseItemTiming();
         _shouldFocusInput = _shouldFocusPrimaryOverlay = false;
         try
@@ -2193,7 +2300,7 @@
         Session.InteractionState == SessionInteractionState.AwaitingAnswer &&
         !_isTutorialOpen;
 
-    private bool CanPausePractice => IsAnswerEntryVisible && !_isSubmitting && !_isUpgradeTerminalOpen && !_isTutorialOpen && !_isUpgradeSpotlightOpen && _activeOperationUnlock is null;
+    private bool CanPausePractice => IsAnswerEntryVisible && !_isSubmitting && !_isSequencingCombatEffect && !_isUpgradeTerminalOpen && !_isTutorialOpen && !_isUpgradeSpotlightOpen && _activeOperationUnlock is null;
 
     // Both views belong to the same ManualPause activation. A remounted Home falls back to Main Menu.
     private PracticeGatePresentationIdentity? _gameHubPauseIdentity;
@@ -2273,6 +2380,7 @@
     private bool IsBlockingGameplaySurfaceActive =>
         _startupFailed ||
         _isSubmitting ||
+        _isSequencingCombatEffect ||
         _isUpgradeTerminalOpen ||
         _isTutorialOpen ||
         _isUpgradeSpotlightOpen ||

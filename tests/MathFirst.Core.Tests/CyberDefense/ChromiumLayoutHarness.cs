@@ -831,6 +831,74 @@ internal static class ChromiumLayoutHarness
             return result;
         }
 
+        function combatSequenceProbe(d, w) {
+            const q = s => d.querySelector(s);
+            const hud = q('.cyber-defense-hud');
+            const effect = q('.combat-vfx');
+            const ceremony = q('.combat-ceremony-overlay');
+            const feedback = q('.feedback-dialog');
+            const checkin = q('.checkin-dialog');
+            const damageNodes = [...d.querySelectorAll('.damage-number, .battle-feedback-badge, .combat-vfx-defeat-damage, .combat-vfx-loss')];
+            const badges = [...d.querySelectorAll('.battle-feedback-badge, .feedback-badge-group, .badge-hit, .badge-crit')];
+            const overlap = (a, b) => !!a && !!b && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+            const protectedRegions = {
+                expression: rectOf(q('.expression-row')),
+                input: rectOf(q('.answer-input')),
+                keypad: rectOf(q('.numeric-keypad')),
+                playerHp: rectOf(q('.player-hp-cluster')),
+                enemyHp: rectOf(q('.enemy-hp-cluster'))
+            };
+            const damageDetails = damageNodes.map(el => {
+                const cs = w.getComputedStyle(el);
+                const r = rectOf(el);
+                const regionOverlaps = Object.entries(protectedRegions)
+                    .filter(([, pr]) => overlap(r, pr))
+                    .map(([name]) => name);
+                return {
+                    cls: el.className + '',
+                    text: (el.textContent || '').trim(),
+                    ariaLabel: el.getAttribute('aria-label') || el.closest('[aria-label]')?.getAttribute('aria-label') || null,
+                    backgroundColor: cs.backgroundColor,
+                    borderTopWidth: parseFloat(cs.borderTopWidth) || 0,
+                    borderRightWidth: parseFloat(cs.borderRightWidth) || 0,
+                    borderBottomWidth: parseFloat(cs.borderBottomWidth) || 0,
+                    borderLeftWidth: parseFloat(cs.borderLeftWidth) || 0,
+                    fontWeight: cs.fontWeight,
+                    fontSizePx: parseFloat(cs.fontSize) || 0,
+                    color: cs.color,
+                    textShadow: cs.textShadow,
+                    animationName: cs.animationName,
+                    rect: r,
+                    overlaps: regionOverlaps
+                };
+            });
+            const reachable = el => {
+                if (!el) return false;
+                el.scrollIntoView({ block: 'center', inline: 'nearest' });
+                const ok = visibleFraction(w, el) >= 0.99 && hits(d, el);
+                for (const s of [d.scrollingElement, ...d.body.querySelectorAll('*')]) { if (s && s.scrollTop) s.scrollTop = 0; }
+                return ok;
+            };
+            return {
+                hudPresent: !!hud,
+                effectPresent: !!effect,
+                effectKind: effect ? effect.dataset.combatEffect : null,
+                effectInsideHud: !!(effect && hud && hud.contains(effect)),
+                effectInsideCeremony: !!(effect && ceremony && ceremony.contains(effect)),
+                effectInsideFeedback: !!(effect && feedback && feedback.contains(effect)),
+                ceremonyPresent: !!ceremony,
+                ceremonyContinuePresent: !!q('.ceremony-continue'),
+                ceremonyContinueHit: reachable(q('.ceremony-continue')),
+                feedbackPresent: !!feedback,
+                feedbackContinueHit: reachable(q('.feedback-dialog .practice-overlay-action')),
+                checkinPresent: !!checkin,
+                badgeElementCount: badges.length,
+                damageNodes: damageDetails,
+                noHorizontalOverflow: d.documentElement.scrollWidth <= w.innerWidth + 1 && d.body.scrollWidth <= w.innerWidth + 1,
+                practiceInert: !!q('.practice-layout[inert]') || !!q('main.training-card[inert]')
+            };
+        }
+
         (async () => {
             try {
                 for (const scenario of MF_PAYLOAD.scenarios) {
@@ -844,6 +912,7 @@ internal static class ChromiumLayoutHarness
                         : scenario.probe === 'presentation' ? presentationProbe(d, w) : scenario.probe === 'combat' ? combatProbe(d, w)
                         : scenario.probe === 'radar' ? radarProbe(d, w) : scenario.probe === 'status' ? statusProbe(d, w)
                         : scenario.probe === 'combat-vfx' ? await combatEffectProbe(d, w)
+                        : scenario.probe === 'combat-sequence' ? combatSequenceProbe(d, w)
                         : scenario.probe === 'tutorial' ? tutorialProbe(d, w) : terminalProbe(d, w);
                     state.results.push({
                         id: scenario.id,

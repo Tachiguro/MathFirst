@@ -1051,79 +1051,38 @@
     }
 }
 
+.scene-opponent-image.opponent-boss-defeating {
+    opacity: 0 !important;
+    animation: none !important;
+}
+
 .battle-feedback-overlay {
     position: absolute;
     inset: 0;
     display: flex;
-    align-items: end;
-    justify-content: end;
-    padding: .2rem;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: .3rem .35rem;
     pointer-events: none;
     z-index: 10;
-}
-
-.battle-feedback-badge {
-    font-weight: 900;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    line-height: 1;
-    border-radius: 6px;
-    padding: .18rem .3rem;
-    user-select: none;
-}
-
-.badge-hit {
-    background: #102731;
-    color: #a0f1fa;
-    border: 1px solid currentColor;
-    font-size: .75rem;
-    animation: feedback-float-hit 340ms ease-out both;
-}
-
-.badge-blocked {
-    background: rgba(14, 38, 30, 0.92);
-    color: #3effa8;
-    border: 1.5px solid var(--color-primary);
-    box-shadow: 0 0 16px rgba(27, 227, 169, 0.5), inset 0 0 8px rgba(27, 227, 169, 0.2);
-    font-size: clamp(0.75rem, 1.8vw, 0.9rem);
-    animation: feedback-pop-blocked 580ms cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
 }
 
 @keyframes feedback-float-hit {
     0% {
         opacity: 1;
-        transform: translateY(0);
+        transform: translateY(2px);
     }
     25% {
         opacity: 1;
+        transform: translateY(0);
+    }
+    72% {
+        opacity: 0.96;
         transform: translateY(-2px);
     }
-    70% {
-        opacity: 0.95;
+    100% {
+        opacity: 0;
         transform: translateY(-4px);
-    }
-    100% {
-        opacity: 0;
-        transform: translateY(-6px);
-    }
-}
-
-@keyframes feedback-pop-blocked {
-    0% {
-        opacity: 0;
-        transform: scale(0.7);
-    }
-    20% {
-        opacity: 1;
-        transform: scale(1.1);
-    }
-    75% {
-        opacity: 1;
-        transform: scale(1);
-    }
-    100% {
-        opacity: 0;
-        transform: scale(0.95);
     }
 }
 
@@ -1520,62 +1479,51 @@
     }
 }
 
-.feedback-badge-group {
-    display: flex;
-    flex-direction: column;
-    align-items: end;
-    gap: .12rem;
-}
-
-.badge-crit {
-    background: #33260c;
-    color: #ffdf86;
-    border: 1px solid currentColor;
-    font-size: .66rem;
-    animation: feedback-float-crit 460ms ease-out both;
-}
-
 @keyframes feedback-float-crit {
     0% {
         opacity: 1;
-        transform: translateY(0);
+        transform: translateY(2px);
     }
     20% {
         opacity: 1;
-        transform: translateY(-3px);
+        transform: translateY(-1px);
     }
-    70% {
-        opacity: 0.95;
-        transform: translateY(-6px);
+    72% {
+        opacity: 0.96;
+        transform: translateY(-3px);
     }
     100% {
         opacity: 0;
-        transform: translateY(-9px);
+        transform: translateY(-5px);
     }
 }
 
+/* Issue #152: clean standalone unboxed floating damage numbers (no background rectangle, border, or duplicate label). */
 .damage-number {
+    background: transparent;
+    border: 0;
+    padding: 0;
     font-variant-numeric: tabular-nums;
     line-height: 1;
     user-select: none;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.damage-number.crit-damage {
-    font-size: .8rem;
-    font-weight: 900;
-    color: #fff0c4;
-    text-shadow: 0 1px 3px #201703, 0 1px 5px #201703;
-    animation: feedback-float-crit 460ms ease-out both;
+    white-space: nowrap;
+    letter-spacing: 0.02em;
 }
 
 .damage-number.normal-damage {
-    font-size: clamp(0.95rem, 2.5vw, 1.2rem);
+    font-size: .9rem;
     font-weight: 800;
-    color: #ff6b8b;
-    text-shadow: 0 0 8px rgba(255, 59, 92, 0.8), 0 2px 4px rgba(0, 0, 0, 0.8);
-    animation: feedback-float-hit 520ms cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+    color: #bdf6ff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .96), 0 0 8px rgba(4, 18, 24, .92);
+    animation: feedback-float-hit var(--combat-damage-duration, 340ms) ease-out both;
+}
+
+.damage-number.crit-damage {
+    font-size: 1.08rem;
+    font-weight: 900;
+    color: #ffe27a;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .98), 0 0 10px rgba(36, 22, 0, .95);
+    animation: feedback-float-crit var(--combat-damage-duration, 460ms) ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1586,9 +1534,6 @@
     .scene-opponent-image.opponent-hit-recoil,
     .scene-opponent-image.opponent-crit-recoil,
     .scene-opponent-image.opponent-block-deflect,
-    .badge-hit,
-    .badge-crit,
-    .badge-blocked,
     .damage-number,
     .damage-number.crit-damage,
     .damage-number.normal-damage,
@@ -1598,6 +1543,10 @@
     .radar-timing-arc {
         animation: none !important;
         transform: none !important;
+    }
+
+    .scene-artwork-wrapper .scene-opponent-image.opponent-boss-defeating {
+        opacity: 0.35 !important;
     }
 
     .shield-badge,

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Issue #152 Sequential Cyber Defense Combat Presentation and Uninterrupted Gameplay
+
+- **Changed (sequential boss defeat)**: Final committed boss hits now complete their bounded 820 ms boss-defeat animation visibly on the combat surface (`CyberDefenseHud`) with defeated boss artwork and projected `0 / MaxHp` status, remove the transient effect, and then open ONE persistent boss result card (`CyberDefenseCeremony`) with `Continue` immediately enabled and no effect inside or behind the card.
+- **Changed (incoming damage before feedback)**: Fresh committed incorrect answers, timeouts, repeated-error teaching interventions, and fatal `IsGameOver` hits play their bounded 420 ms shield, miss, or incoming damage effect visibly on the combat surface while keeping the math layout inert, then remove the transient effect before displaying the required mathematical feedback or System Overload summary.
+- **Changed (uninterrupted active combat)**: Suppressed automatic intermediate 20-attempt `Practice Check-in` dialogs during active Cyber Defense combat so automatic summaries appear only on boss/sector completion and terminal player defeat, while preserving underlying learning metrics, deliberately opened Main Menu `Progress & statistics`, Calm Mode 20-attempt check-ins, and operation unlock / tutorial / upgrade onboarding gates.
+- **Changed (floating damage numbers)**: Replaced boxed rectangular floating damage badges and duplicate visual `HP` labels with clean standalone animated numbers (`-N`) preserving critical-hit distinction, shield vs. health distinction, accessible `aria-label` semantics, reduced-motion fallbacks, and stable HUD geometry. [Regression coverage](docs/TESTING.md#51-issue-152-sequential-combat-presentation-and-uninterrupted-gameplay)
+
 ### Issue #144 Cyber Defense Combat Sound
 
 - Confirmed Cyber Defense combat results play short original sounds for hits, critical hits, damage, shield blocks, enemy defeats, and boss defeats. Sound effects have a separate On/Off setting from haptic feedback. [Regression coverage](docs/TESTING.md#50-issue-144-combat-sound-and-audio-preference)

@@ -9,6 +9,7 @@ This document provides operational context for current repository work.
 
 ## 1. Operational State
 
+- **Sequential combat presentation and uninterrupted gameplay**: [Issue #152](https://github.com/Tachiguro/MathFirst/issues/152) sequences boss-defeat and incoming damage/shield effects on the combat surface before opening the single persistent boss result card or educational feedback, suppresses automatic intermediate 20-attempt practice check-ins during active Cyber Defense combat, and replaces boxed damage badges with clean standalone floating numbers. [Automated coverage and device limits](TESTING.md#51-issue-152-sequential-combat-presentation-and-uninterrupted-gameplay)
 - **Combat sound**: [Issue #144](https://github.com/Tachiguro/MathFirst/issues/144) tracks `MF-CYBER-017`, the receipt-driven cues and independent local sound setting. [Automated coverage and device limits](TESTING.md#50-issue-144-combat-sound-and-audio-preference)
 
 - **Current Program Position**:

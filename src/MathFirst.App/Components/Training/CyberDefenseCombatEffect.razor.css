@@ -13,7 +13,10 @@
 
 .combat-vfx-critical { color: #f9cb51; }
 .combat-vfx-defeat { color: #71edcf; }
-.combat-vfx-boss-defeat { color: #d3a6ff; }
+.combat-vfx-boss-defeat {
+    color: #d3a6ff;
+    animation-name: combat-vfx-boss-lifetime;
+}
 
 .combat-vfx-ring,
 .combat-vfx-energy-core {
@@ -91,53 +94,51 @@
 .opponent-scale-medium-small { --defeated-art-size: 78%; }
 .opponent-scale-medium { --defeated-art-size: 90%; }
 .opponent-scale-large { --defeated-art-size: 95%; }
-
-.combat-vfx-boss-defeat {
-    inset: .35rem .45rem auto auto;
-    width: min(37%, 8rem, 32dvh);
-    aspect-ratio: 1;
-    z-index: -1;
-    animation-name: combat-vfx-boss-lifetime;
-}
+.opponent-scale-boss,
+.opponent-scale-sector-boss { --defeated-art-size: 94%; }
 
 .combat-vfx-boss-defeat .combat-vfx-defeated-art { animation-name: combat-vfx-boss-collapse; }
 .combat-vfx-boss-defeat .combat-vfx-energy-core { animation-name: combat-vfx-boss-core; }
 
-.combat-vfx-defeat-damage,
+/* Issue #152: clean standalone unboxed incoming damage number (no background box, border, or duplicate HP label). */
 .combat-vfx-loss {
-    color: var(--color-text, #fff);
-    background: var(--color-surface-elevated, #162434);
-    border: 1px solid currentColor;
-    border-radius: .25rem;
-    padding: .12em .25em;
-    font-weight: 800;
-    font-size: .7rem;
-    line-height: 1.1;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: #ff8da1;
+    font-variant-numeric: tabular-nums;
+    font-weight: 850;
+    font-size: .92rem;
+    line-height: 1;
     white-space: nowrap;
-}
-
-.combat-vfx-defeat-damage {
-    position: absolute;
-    inset: auto auto .2rem .2rem;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .96), 0 0 8px rgba(24, 4, 10, .92);
+    animation: combat-vfx-number-float var(--combat-vfx-duration) ease-out both;
 }
 
 .combat-vfx-feedback {
-    inset: .45rem .45rem auto auto;
-    width: clamp(2.6rem, 14%, 4.5rem);
-    min-height: 2.4rem;
-    gap: .1rem;
+    inset: auto auto .2rem .2rem;
+    width: clamp(2.5rem, 42%, 3.6rem);
+    height: clamp(2.5rem, 42%, 3.6rem);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .08rem;
     overflow: visible;
     container-type: normal;
-    color: #318b99;
+    color: #38daef;
+    z-index: 6;
 }
 
 .combat-vfx-damage,
-.combat-vfx-miss { color: #c14957; }
+.combat-vfx-miss { color: #ff5c77; }
 
 .combat-vfx-shield-icon,
 .combat-vfx-miss-mark {
     display: block;
-    width: clamp(1.35rem, 70%, 2.5rem);
+    width: clamp(1.3rem, 62%, 2.15rem);
+    flex-shrink: 0;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .9));
     animation: combat-vfx-defense var(--combat-vfx-duration) ease-out both;
 }
 
@@ -147,7 +148,7 @@
 }
 
 @keyframes combat-vfx-boss-lifetime {
-    0%, 68% { opacity: .8; }
+    0%, 68% { opacity: .95; }
     100% { opacity: 0; }
 }
 
@@ -163,7 +164,7 @@
 }
 
 @keyframes combat-vfx-boss-core {
-    0% { opacity: .8; transform: rotate(45deg) scale(1.32); }
+    0% { opacity: .85; transform: rotate(45deg) scale(1.32); }
     31% { opacity: 1; transform: rotate(85deg) scale(.24); }
     78%, 100% { opacity: 0; transform: rotate(100deg) scale(1.7); }
 }
@@ -198,12 +199,22 @@
     74%, 100% { transform: scale(1); }
 }
 
+@keyframes combat-vfx-number-float {
+    0% { opacity: 1; transform: translateY(2px); }
+    72% { opacity: .96; transform: translateY(-3px); }
+    100% { opacity: 0; transform: translateY(-5px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .combat-vfx,
     .combat-vfx-ring,
     .combat-vfx-energy-core,
     .combat-vfx-shield-icon,
-    .combat-vfx-miss-mark { animation: none; }
+    .combat-vfx-miss-mark,
+    .combat-vfx-loss {
+        animation: none;
+        transform: none;
+    }
 
     .combat-vfx-spark,
     .combat-vfx-defeated-art { display: none; }

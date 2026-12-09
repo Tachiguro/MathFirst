@@ -1074,7 +1074,8 @@ public sealed class Issue125GameMenuTests : IDisposable
         Func<SqliteGameplayStore, Task>? SeedCombat = null,
         TimeProvider? CombatEffectClock = null,
         ICyberDefenseSoundDriver? SoundDriver = null,
-        bool FailCombatTransaction = false);
+        bool FailCombatTransaction = false,
+        Func<TimeSpan, CancellationToken, Task>? CeremonyDelay = null);
 
     internal sealed class MenuFixture : IAsyncDisposable
     {
@@ -1160,10 +1161,10 @@ public sealed class Issue125GameMenuTests : IDisposable
                 combatStore = faults.Proxy;
             }
             var coordinator = new CyberDefenseCombatCoordinator(combatStore, new CyberDefenseSubmissionConsumer(combatStore, learner));
-            var ceremony = new CyberDefensePresentationSequence(async (_, ct) =>
+            var ceremony = new CyberDefensePresentationSequence(options.CeremonyDelay ?? (async (_, ct) =>
             {
                 try { await Task.Delay(10, ct); } catch (OperationCanceledException) { }
-            });
+            }));
             var localizer = new LocalizationService();
             localizer.ApplyLanguagePreference(options.Language);
             var back = new AppBackNavigationCoordinator();

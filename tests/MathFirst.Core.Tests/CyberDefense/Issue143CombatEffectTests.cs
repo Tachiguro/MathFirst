@@ -226,6 +226,7 @@ public sealed class Issue143CombatEffectTests : IDisposable
         var first = await f.RenderedHtmlAsync();
         Assert.Equal("hit", EffectKind(first));
         Assert.DoesNotContain("combat-vfx-defeated-art", first);
+        Assert.Contains(">-1<", first);
         Assert.Contains("-1 HP", first);
 
         f.Localizer.ApplyLanguagePreference("de");
@@ -256,30 +257,41 @@ public sealed class Issue143CombatEffectTests : IDisposable
     [Fact]
     public async Task WrongAnswerWithoutAbsorption_ShowsDamageAndNoShield()
     {
+        var clock = new CombatEffectClock();
         var driver = new RecordingSoundDriver();
-        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, SoundDriver: driver));
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, SoundDriver: driver, CombatEffectClock: clock));
         await f.StartAsync();
         var before = await f.Store.GetRunStateAsync();
-        await f.SubmitAsync(correct: false);
+        var submission = f.SubmitAsync(correct: false);
+        await WaitUntilAsync(async () => (await f.RenderedHtmlAsync()).Contains("data-combat-effect=\"damage\"", StringComparison.Ordinal));
 
         var html = await f.RenderedHtmlAsync();
         int damage = before.PlayerCurrentHp - (await f.Store.GetRunStateAsync()).PlayerCurrentHp;
         Assert.True(damage > 0);
         Assert.Equal("damage", EffectKind(html));
         Assert.Equal([CyberDefenseSoundCue.Damage], driver.Cues);
+        Assert.Contains($">-{damage}<", html);
         Assert.Contains($"-{damage} HP", html);
         Assert.DoesNotContain("combat-vfx-shield", html);
-        Assert.Contains("feedback-incorrect", html);
+        Assert.DoesNotContain("feedback-incorrect", html);
+
+        await f.Dispatch(() => clock.Advance(420));
+        await submission.WaitAsync(Timeout);
+        var feedbackHtml = await f.RenderedHtmlAsync();
+        Assert.DoesNotContain("data-combat-effect=", feedbackHtml);
+        Assert.Contains("feedback-incorrect", feedbackHtml);
     }
 
     [Fact]
     public async Task ActualFirewallAbsorption_ShowsTheShieldWithoutAnHpLoss()
     {
+        var clock = new CombatEffectClock();
         var driver = new RecordingSoundDriver();
-        await using var f = await CreateFixtureAsync(new(PlayerLevel: 20, SeedCombat: SeedShieldAsync, SoundDriver: driver));
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 20, SeedCombat: SeedShieldAsync, SoundDriver: driver, CombatEffectClock: clock));
         await f.StartAsync();
         int hp = (await f.Store.GetRunStateAsync()).PlayerCurrentHp;
-        await f.SubmitAsync(correct: false);
+        var submission = f.SubmitAsync(correct: false);
+        await WaitUntilAsync(async () => (await f.RenderedHtmlAsync()).Contains("data-combat-effect=\"shield\"", StringComparison.Ordinal));
 
         var html = await f.RenderedHtmlAsync();
         Assert.Equal("shield", EffectKind(html));
@@ -287,7 +299,12 @@ public sealed class Issue143CombatEffectTests : IDisposable
         Assert.Contains("combat-vfx-shield-icon", html);
         Assert.Contains("BLOCKED", html);
         Assert.DoesNotContain("combat-vfx-loss", html);
+        Assert.DoesNotContain("feedback-incorrect", html);
         Assert.Equal(hp, (await f.Store.GetRunStateAsync()).PlayerCurrentHp);
+
+        await f.Dispatch(() => clock.Advance(420));
+        await submission.WaitAsync(Timeout);
+        Assert.Contains("feedback-incorrect", await f.RenderedHtmlAsync());
     }
 
     [Fact]
@@ -306,6 +323,7 @@ public sealed class Issue143CombatEffectTests : IDisposable
         Assert.Equal([CyberDefenseSoundCue.CriticalHit], driver.Cues);
         Assert.Contains("combat-vfx-energy-core", html);
         Assert.Contains("opponent-crit-recoil", html);
+        Assert.Contains($">-{appliedDamage}<", html);
         Assert.Contains($"-{appliedDamage} HP", html);
     }
 
@@ -382,20 +400,27 @@ public sealed class Issue143CombatEffectTests : IDisposable
     [Fact]
     public async Task FreshBossRecap_ShowsTheBossAndImmediateContinue_AndRecoveryDoesNotReplayTheEffect()
     {
+        var clock = new CombatEffectClock();
         var driver = new RecordingSoundDriver();
-        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, PendingBossVictory: true, SoundDriver: driver));
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, PendingBossVictory: true, SoundDriver: driver, CombatEffectClock: clock));
         await f.StartAsync();
         var submission = f.SubmitAsync(correct: true);
         try
         {
-            await WaitForRecap(f);
-            var html = await f.RenderedHtmlAsync();
-            Assert.Equal("boss-defeat", EffectKind(html));
+            await WaitUntilAsync(async () => (await f.RenderedHtmlAsync()).Contains("data-combat-effect=\"boss-defeat\"", StringComparison.Ordinal));
+            var effectHtml = await f.RenderedHtmlAsync();
+            Assert.Equal("boss-defeat", EffectKind(effectHtml));
             Assert.Equal([CyberDefenseSoundCue.BossDefeat], driver.Cues);
-            Assert.Matches("<img[^>]*src=\"images/cyber-defense/nexus-overlord.svg\"[^>]*class=\"[^\"]*combat-vfx-defeated-art", html);
-            Assert.Contains("Boss defeated!", html);
+            Assert.Matches("<img[^>]*src=\"images/cyber-defense/nexus-overlord.svg\"[^>]*class=\"[^\"]*combat-vfx-defeated-art", effectHtml);
+            Assert.DoesNotContain("combat-ceremony-overlay", effectHtml);
+
+            await f.Dispatch(() => clock.Advance(820));
+            await WaitForRecap(f);
+            var recapHtml = await f.RenderedHtmlAsync();
+            Assert.DoesNotContain("data-combat-effect=", recapHtml);
+            Assert.Contains("Boss defeated!", recapHtml);
             Assert.True(f.Ceremony.CanContinue);
-            Assert.Contains("ceremony-continue", html);
+            Assert.Contains("ceremony-continue", recapHtml);
 
             await f.Dispatch(() => f.Session.SetAppForeground(false));
             await submission.WaitAsync(Timeout);
@@ -410,6 +435,7 @@ public sealed class Issue143CombatEffectTests : IDisposable
         finally
         {
             f.Ceremony.Cancel();
+            clock.Advance(5000);
             await submission.WaitAsync(Timeout);
         }
     }
@@ -427,15 +453,19 @@ public sealed class Issue143CombatEffectTests : IDisposable
                 scenarios.Add(new($"{kind}/{width}x{height}/{theme}", "combat-vfx", width, height, language, theme, largeText, html, null));
         }
 
-        await using (var f = await CreateFixtureAsync(new(PlayerLevel: 5)))
+        var hitClock = new CombatEffectClock();
+        await using (var f = await CreateFixtureAsync(new(PlayerLevel: 5, CombatEffectClock: hitClock)))
         {
             await f.StartAsync();
             await f.SubmitAsync(correct: true);
             Add("hit", await f.RenderedHtmlAsync(), "en", (320, 568, "light", true), (360, 480, "dark", false));
             await f.SubmitAsync(correct: true);
             Add("defeat", await f.RenderedHtmlAsync(), "en", (360, 640, "dark", true), (640, 360, "light", true));
-            await f.SubmitAsync(correct: false);
+            var wrong = f.SubmitAsync(correct: false);
+            await WaitUntilAsync(async () => (await f.RenderedHtmlAsync()).Contains("data-combat-effect=\"damage\"", StringComparison.Ordinal));
             Add("damage", await f.RenderedHtmlAsync(), "en", (320, 568, "light", true), (640, 360, "dark", true));
+            await f.Dispatch(() => hitClock.Advance(420));
+            await wrong.WaitAsync(Timeout);
         }
 
         await using (var f = await CreateFixtureAsync(new(Language: "ru", PlayerLevel: 20, SeedCombat: SeedCriticalAsync)))
@@ -445,11 +475,15 @@ public sealed class Issue143CombatEffectTests : IDisposable
             Add("critical", await f.RenderedHtmlAsync(), "ru", (320, 568, "dark", true), (384, 720, "light", true));
         }
 
-        await using (var f = await CreateFixtureAsync(new(Language: "de", PlayerLevel: 20, SeedCombat: SeedShieldAsync)))
+        var shieldClock = new CombatEffectClock();
+        await using (var f = await CreateFixtureAsync(new(Language: "de", PlayerLevel: 20, SeedCombat: SeedShieldAsync, CombatEffectClock: shieldClock)))
         {
             await f.StartAsync();
-            await f.SubmitAsync(correct: false);
+            var wrong = f.SubmitAsync(correct: false);
+            await WaitUntilAsync(async () => (await f.RenderedHtmlAsync()).Contains("data-combat-effect=\"shield\"", StringComparison.Ordinal));
             Add("shield", await f.RenderedHtmlAsync(), "de", (360, 640, "dark", true), (384, 720, "light", true));
+            await f.Dispatch(() => shieldClock.Advance(420));
+            await wrong.WaitAsync(Timeout);
         }
 
         var bossClock = new CombatEffectClock();
@@ -459,10 +493,11 @@ public sealed class Issue143CombatEffectTests : IDisposable
             var submission = f.SubmitAsync(correct: true);
             try
             {
-                await WaitForRecap(f);
+                await WaitUntilAsync(async () => (await f.RenderedHtmlAsync()).Contains("data-combat-effect=\"boss-defeat\"", StringComparison.Ordinal));
                 Add("boss-defeat", await f.RenderedHtmlAsync(), "de", (320, 568, "light", true), (640, 360, "dark", true));
-                await f.Dispatch(() => bossClock.Advance(1000));
-                await WaitUntilAsync(async () => !(await f.RenderedHtmlAsync()).Contains("data-combat-effect=", StringComparison.Ordinal));
+                await f.Dispatch(() => bossClock.Advance(820));
+                await WaitForRecap(f);
+                Assert.DoesNotContain("data-combat-effect=", await f.RenderedHtmlAsync());
                 Assert.True(f.Ceremony.CanContinue);
                 Assert.False(submission.IsCompleted);
                 await f.InvokeAsync("HandleCeremonyContinue", f.Ceremony.PresentationId);
@@ -471,6 +506,7 @@ public sealed class Issue143CombatEffectTests : IDisposable
             finally
             {
                 f.Ceremony.Cancel();
+                bossClock.Advance(5000);
             }
         }
 
@@ -487,10 +523,11 @@ public sealed class Issue143CombatEffectTests : IDisposable
             foreach (string check in new[] { "contained", "stableGeometry", "artReady", "noHorizontalOverflow" })
                 Assert.True(probe.GetProperty(check).GetBoolean(), $"{id}: {check}");
             Assert.NotEmpty(probe.GetProperty("controls").EnumerateArray());
+            bool expectActiveControls = kind is "hit" or "critical" or "defeat";
             Assert.All(probe.GetProperty("controls").EnumerateArray(), control =>
             {
-                Assert.True(control.GetProperty("hit").GetBoolean(), $"{id}: {control}");
-                Assert.True(control.GetProperty("enabled").GetBoolean(), $"{id}: {control}");
+                Assert.Equal(expectActiveControls, control.GetProperty("hit").GetBoolean());
+                Assert.Equal(expectActiveControls, control.GetProperty("enabled").GetBoolean());
             });
 
             (int duration, int particles) = kind switch

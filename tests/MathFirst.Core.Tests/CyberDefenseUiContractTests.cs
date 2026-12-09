@@ -797,11 +797,14 @@ public sealed class CyberDefenseUiContractTests
         Assert.Contains("inset: 0;", css, StringComparison.Ordinal);
         Assert.Contains("pointer-events: none;", css, StringComparison.Ordinal);
 
-        // Feedback badges and numbers reside within overlay
+        // Issue #152: clean standalone unboxed damage numbers reside within the pointer-transparent overlay
         Assert.Contains("hit-feedback-overlay", hud, StringComparison.Ordinal);
         Assert.Contains("crit-feedback-overlay", hud, StringComparison.Ordinal);
-        Assert.Contains("badge-hit", hud, StringComparison.Ordinal);
-        Assert.Contains("badge-crit", hud, StringComparison.Ordinal);
+        Assert.Contains("damage-number", hud, StringComparison.Ordinal);
+        Assert.Contains("normal-damage", hud, StringComparison.Ordinal);
+        Assert.Contains("crit-damage", hud, StringComparison.Ordinal);
+        Assert.DoesNotContain("badge-hit", hud, StringComparison.Ordinal);
+        Assert.DoesNotContain("badge-crit", hud, StringComparison.Ordinal);
     }
 
     [Fact]
