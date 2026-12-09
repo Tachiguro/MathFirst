@@ -1,5 +1,6 @@
 @using MathFirst.Application
 @using MathFirst.Application.Gameplay
+@using MathFirst.Domain
 @using Microsoft.AspNetCore.Components.Web
 @inject ILocalizationService Localizer
 
@@ -34,7 +35,31 @@
             }
             else
             {
-                <p>@Localizer["CyberDefense_ProgressRetained"]</p>
+                @if (TerminalSummary is { HasValidCounts: true } summary)
+                {
+                    <h3 id="combat-ceremony-result" class="ceremony-result-heading">@TerminalSummaryHeading</h3>
+                    <ul class="recap-metrics terminal-summary-metrics" data-summary-scope="@summary.ScopeAttribute">
+                        @if (summary.Scope == CyberDefenseTerminalSummaryScope.Run)
+                        {
+                            <li>@Localizer["CyberDefense_TerminalSectorReached", summary.ReachedSector]</li>
+                            <li>@Localizer["CyberDefense_TerminalCompletedTasks", summary.CompletedTasks]</li>
+                            <li>@Localizer["CyberDefense_TerminalCorrectAnswers", summary.CorrectAnswers]</li>
+                            <li>@Localizer["CyberDefense_RecapMistakes", summary.MistakeCount!.Value]</li>
+                            <li>@Localizer["CyberDefense_RecapAccuracy", summary.AccuracyPercentage]</li>
+                            <li>@Localizer["CyberDefense_RecapActiveAnswering", summary.ActiveAnsweringTimeMs!.Value / 1000m]</li>
+                        }
+                        else
+                        {
+                            <li>@Localizer["CyberDefense_TerminalRunSectorReached", summary.ReachedSector]</li>
+                            <li>@Localizer["CyberDefense_TerminalSessionCompletedTasks", summary.CompletedTasks]</li>
+                            <li>@Localizer["CyberDefense_TerminalSessionCorrectAnswers", summary.CorrectAnswers]</li>
+                            <li>@Localizer["CyberDefense_TerminalSessionMistakes", summary.MistakeCount!.Value]</li>
+                            <li>@Localizer["CyberDefense_TerminalSessionAccuracy", summary.AccuracyPercentage]</li>
+                            <li>@Localizer["CyberDefense_TerminalSessionMedianSpeed", LearningPolicy.FormatLatencySeconds(summary.MedianCorrectLatencyMs, Localizer["Training_Unavailable"])]</li>
+                        }
+                    </ul>
+                }
+                <p class="ceremony-retention-note">@Localizer["CyberDefense_ProgressRetained"]</p>
             }
             <div class="ceremony-actions" aria-live="polite">
                 @if (CanContinue && !_continueRequested)
@@ -49,6 +74,7 @@
 @code {
     [Parameter] public CyberDefensePresentationStage Stage { get; set; }
     [Parameter] public CyberDefenseSectorRecap? Recap { get; set; }
+    [Parameter] public CyberDefenseTerminalSummary? TerminalSummary { get; set; }
     [Parameter] public int CompletedSector { get; set; }
     [Parameter] public bool CanContinue { get; set; }
     [Parameter] public long PresentationId { get; set; }
@@ -58,8 +84,12 @@
     private long _requestedPresentationId = -1;
     private bool _continueRequested => _requestedPresentationId == PresentationId;
     private bool IsBossResult => Stage == CyberDefensePresentationStage.Recap;
-    private string LabelledBy => IsBossResult ? "combat-ceremony-title combat-ceremony-result" : "combat-ceremony-title";
+    private bool HasTerminalSummary => !IsBossResult && TerminalSummary is { HasValidCounts: true };
+    private string LabelledBy => IsBossResult || HasTerminalSummary ? "combat-ceremony-title combat-ceremony-result" : "combat-ceremony-title";
     private string Title => IsBossResult ? Localizer["CyberDefense_Victory"] : Localizer["CyberDefense_SystemOverload"];
+    private string TerminalSummaryHeading => TerminalSummary?.Scope == CyberDefenseTerminalSummaryScope.Run
+        ? Localizer["CyberDefense_TerminalRunSummaryTitle"]
+        : Localizer["CyberDefense_TerminalSessionSummaryTitle"];
 
     // One activation per presentation: repeated taps cannot raise the callback twice.
     private async Task ContinueAsync()

@@ -31,7 +31,7 @@
 <div class="training-host @(IsActiveGameplay ? "active-gameplay" : "") @(IsCalmMode ? "calm-mode" : "")" @onkeydown="HandleGlobalKeyDown" tabindex="0">
     <div class="mathfirst-container" data-spotlight-active="@ActiveSpotlightTarget">
         <header class="mathfirst-header"
-                inert="@(_isUpgradeTerminalOpen || Ceremony.IsBlocking || _isTutorialOpen || _activeOperationUnlock is not null || IsSequencingCombatEffect ? true : null)"
+                inert="@(_isUpgradeTerminalOpen || Ceremony.IsBlocking || _isTutorialOpen || _activeOperationUnlock is not null || IsResolvingSubmissionPresentation ? true : null)"
                 aria-hidden="@(_isUpgradeTerminalOpen || Ceremony.IsBlocking || _isTutorialOpen || _activeOperationUnlock is not null ? "true" : null)">
             <div class="mathfirst-title-group">
                 <div class="brand-shield-emblem" aria-hidden="true">
@@ -265,14 +265,14 @@
                         </div>
                     </section>
                 }
-                else if (!IsSequencingCombatEffect && Session.InteractionState == SessionInteractionState.TeachingIntervention)
+                else if (!IsResolvingSubmissionPresentation && Session.InteractionState == SessionInteractionState.TeachingIntervention)
                 {
                     <TeachingInterventionDialog Session="Session"
                                                 Localizer="Localizer"
                                                 OnAcknowledge="AdvanceAsync"
                                                 @ref="_teachingDialog" />
                 }
-                else if (!IsSequencingCombatEffect && !IsCyberDefenseActive && Session.InteractionState == SessionInteractionState.SessionCheckIn && Session.PendingCheckIn is not null)
+                else if (!IsResolvingSubmissionPresentation && !IsCyberDefenseActive && Session.InteractionState == SessionInteractionState.SessionCheckIn && Session.PendingCheckIn is not null)
                 {
                     <section class="practice-overlay checkin-dialog"
                              role="dialog"
@@ -323,7 +323,7 @@
                         </div>
                     </section>
                 }
-                else if (!IsSequencingCombatEffect && IsHeldCommittedAnswer)
+                else if (!IsResolvingSubmissionPresentation && IsHeldCommittedAnswer)
                 {
                     <section class="practice-overlay feedback-dialog feedback-held"
                              role="dialog"
@@ -340,7 +340,7 @@
                         </div>
                     </section>
                 }
-                else if (!IsSequencingCombatEffect && IsAwaitingAcknowledgement && Session.LastEvaluation is not null)
+                else if (!IsResolvingSubmissionPresentation && IsAwaitingAcknowledgement && Session.LastEvaluation is not null)
                 {
                     <section class="practice-overlay feedback-dialog @(Session.InteractionState == SessionInteractionState.TimeoutFeedback ? "feedback-timeout" : "feedback-incorrect")"
                              role="dialog"
@@ -399,7 +399,7 @@
                                                 AriaLabel='@(Session.HasEnforcedDeadline ? Localizer["Training_TimerAriaLabel", (int)Session.CurrentFactDeadlineSeconds] : Localizer["Training_TimerElapsedAriaLabel"])' />
                     }
 
-                    <div class="practice-layout" inert="@(_isUpgradeTerminalOpen || IsSequencingCombatEffect ? true : null)" aria-hidden="@(_isUpgradeTerminalOpen ? "true" : null)">
+                    <div class="practice-layout" inert="@(_isUpgradeTerminalOpen || IsResolvingSubmissionPresentation ? true : null)" aria-hidden="@(_isUpgradeTerminalOpen ? "true" : null)">
                         <div class="practice-interaction-column">
                             <div class="solve-to-attack-panel @(IsCalmMode ? "calm-mode" : "")" data-spotlight-id="expression-keypad">
                                 @if (IsCyberDefenseActive)
@@ -539,7 +539,7 @@
             }
             @if (IsCyberDefenseActive && Ceremony.IsBlocking)
             {
-                <CyberDefenseCeremony Stage="Ceremony.Stage" Recap="Ceremony.Recap" CompletedSector="Ceremony.CompletedSector"
+                <CyberDefenseCeremony Stage="Ceremony.Stage" Recap="Ceremony.Recap" TerminalSummary="Ceremony.TerminalSummary" CompletedSector="Ceremony.CompletedSector"
                                       CanContinue="Ceremony.CanContinue" PresentationId="Ceremony.PresentationId"
                                       OnContinue="HandleCeremonyContinue" />
             }
@@ -650,6 +650,7 @@
     private CyberDefenseCombatVisual? _combatEffect;
     private bool _isSequencingCombatEffect;
     private bool IsSequencingCombatEffect => _isSequencingCombatEffect && VisibleCombatEffect is { RequiresSequentialCompletion: true };
+    private bool IsResolvingSubmissionPresentation => _isSubmitting || IsSequencingCombatEffect;
     private CyberDefenseSoundFeedback? CombatSound => Services.GetService(typeof(CyberDefenseSoundFeedback)) as CyberDefenseSoundFeedback;
     private CancellationTokenSource? _combatEffectExpiry;
     private long _combatEffectVisibilityRevision;
@@ -701,7 +702,7 @@
         Session.CurrentFact is not null &&
         (Session.PracticeGate == PracticeGateState.Running || IsTutorialOverGameMenu) &&
         Session.InteractionState != SessionInteractionState.PersistenceFailure &&
-        (IsSequencingCombatEffect ||
+        (IsResolvingSubmissionPresentation ||
          (Session.InteractionState != SessionInteractionState.TeachingIntervention &&
           (IsCyberDefenseActive || Session.InteractionState != SessionInteractionState.SessionCheckIn) &&
           !IsAwaitingAcknowledgement));
@@ -1334,8 +1335,9 @@
                     if (persistence.IsSuccess && CanShowCombatEffect(combatEffectContext))
                         sound?.PlayCommitted(soundSubmission, consumption);
                     var shownEffect = ShowCombatEffect(consumption, combatEffectContext);
-                    presentations = await ResolveCommittedPresentationsAsync(presentationBaseline, submissionId, generation);
                     await AwaitSequencedCombatEffectAsync(shownEffect);
+                    if (_isDisposed || Session.LearnerStateGenerationRevision != generation) return;
+                    presentations = await ResolveCommittedPresentationsAsync(presentationBaseline, submissionId, generation);
                     if (_isDisposed || Session.LearnerStateGenerationRevision != generation) return;
                 }
 
@@ -1372,6 +1374,7 @@
             finally
             {
                 _isSubmitting = false;
+                if (!_isDisposed) await InvokeAsync(StateHasChanged);
             }
         }
         else
@@ -1473,8 +1476,9 @@
                     var consumption = await CombatCoordinator.ConsumeCommittedAttemptAsync(submissionId);
                     receipt = consumption?.Receipt;
                     var shownEffect = ShowCombatEffect(consumption, combatEffectContext);
-                    presentations = await ResolveCommittedPresentationsAsync(presentationBaseline, submissionId, generation);
                     await AwaitSequencedCombatEffectAsync(shownEffect);
+                    if (_isDisposed || Session.LearnerStateGenerationRevision != generation) return;
+                    presentations = await ResolveCommittedPresentationsAsync(presentationBaseline, submissionId, generation);
                     if (_isDisposed || Session.LearnerStateGenerationRevision != generation) return;
                 }
 
@@ -1948,13 +1952,28 @@
         {
             var ct = _presentationLifetime.Token;
             CyberDefenseSectorRecap? recap = null;
+            CyberDefenseTerminalSummary? terminalSummary = null;
             if (receipt.TransitionResult!.IsSectorCompleted)
             {
                 try { recap = await GameplayStore.GetCompletedSectorRecapAsync(receipt.SubmissionId, receipt.ResetEpoch, ct); }
                 catch (OperationCanceledException) { throw; }
                 catch { /* Invalid or unreadable history shows an unavailable recap, never fabricated totals. */ }
             }
-            return await Ceremony.RunAsync(receipt, recap, async token =>
+            else if (receipt.TransitionResult.IsGameOver)
+            {
+                try { terminalSummary = await GameplayStore.GetTerminalRunSummaryAsync(receipt.SubmissionId, receipt.ResetEpoch, ct); }
+                catch (OperationCanceledException) { throw; }
+                catch { /* Invalid or unreadable history never fabricates run totals; fall back to truthful session summary if present. */ }
+
+                if (terminalSummary is null &&
+                    Session.IsInitialized &&
+                    Session.IsCurrentSubmissionCommitted &&
+                    Session.LastEvaluation?.ChangeSet.SubmissionId == receipt.SubmissionId)
+                {
+                    terminalSummary = CyberDefenseTerminalSummary.FromSessionSummary(receipt, Session.GetSessionSummary());
+                }
+            }
+            return await Ceremony.RunAsync(receipt, recap, terminalSummary, async token =>
             {
                 if (!isCurrent() || !IsCyberDefenseActive || !Session.IsAppForeground) return false;
                 var progression = await GameplayStore.GetProgressionAsync(token);
