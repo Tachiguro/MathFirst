@@ -10,6 +10,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -23,6 +24,7 @@ using System.Threading.Tasks;
 internal static class ChromiumLayoutHarness
 {
     public const string BrowserPathVariable = "MATHFIRST_CHROMIUM_PATH";
+    private static readonly SemaphoreSlim BrowserGate = new(2, 2);
 
     public sealed record ScopedStyle(string ScopeAttribute, string RootSelector, string Css);
 
@@ -136,26 +138,39 @@ internal static class ChromiumLayoutHarness
         }
         startInfo.ArgumentList.Add(new Uri(pagePath).AbsoluteUri);
 
-        using var process = Process.Start(startInfo)!;
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(TimeSpan.FromSeconds(150)))
+        await BrowserGate.WaitAsync();
+        try
         {
-            process.Kill(entireProcessTree: true);
-            Assert.Fail("Chromium layout harness timed out.");
+            using var process = Process.Start(startInfo)!;
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(150));
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+            {
+                process.Kill(entireProcessTree: true);
+                Assert.Fail("Chromium layout harness timed out.");
+            }
+
+            var output = await stdout;
+            var match = Regex.Match(output, @"<pre id=""mf-harness-result"">([\s\S]*?)</pre>");
+            Assert.True(match.Success && match.Groups[1].Value.Length > 0,
+                $"Chromium harness produced no result (exit {process.ExitCode}). stderr: {Truncate(await stderr, 2000)}");
+
+            using var document = JsonDocument.Parse(WebUtility.HtmlDecode(match.Groups[1].Value));
+            var root = document.RootElement.Clone();
+            Assert.True(root.GetProperty("done").GetBoolean(), "Chromium harness did not finish: " + root.GetProperty("error").GetString());
+            var results = root.GetProperty("results").EnumerateArray().ToArray();
+            Assert.Equal(scenarios.Count, results.Length);
+            return results;
         }
-
-        var output = await stdout;
-        var match = Regex.Match(output, @"<pre id=""mf-harness-result"">([\s\S]*?)</pre>");
-        Assert.True(match.Success && match.Groups[1].Value.Length > 0,
-            $"Chromium harness produced no result (exit {process.ExitCode}). stderr: {Truncate(await stderr, 2000)}");
-
-        using var document = JsonDocument.Parse(WebUtility.HtmlDecode(match.Groups[1].Value));
-        var root = document.RootElement.Clone();
-        Assert.True(root.GetProperty("done").GetBoolean(), "Chromium harness did not finish: " + root.GetProperty("error").GetString());
-        var results = root.GetProperty("results").EnumerateArray().ToArray();
-        Assert.Equal(scenarios.Count, results.Length);
-        return results;
+        finally
+        {
+            BrowserGate.Release();
+        }
     }
 
     private static string Truncate(string value, int length) => value.Length <= length ? value : value[..length];
