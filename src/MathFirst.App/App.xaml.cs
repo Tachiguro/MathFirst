@@ -25,6 +25,7 @@ public partial class App : Microsoft.Maui.Controls.Application
 		var window = new Window(mainPage) { Title = _buildInfo.ApplicationTitle };
 		window.Deactivated += (_, _) => _session.SetAppForeground(false);
 		window.Stopped += (_, _) => _session.SetAppForeground(false);
+		window.Destroying += (_, _) => _session.SetAppForeground(false);
 		window.Resumed += (_, _) => _session.SetAppForeground(true);
 		window.Activated += (_, _) => _session.SetAppForeground(true);
 		return window;

@@ -2,6 +2,7 @@
 @implements IDisposable
 @using MathFirst.App.Services
 @using MathFirst.Application
+@using MathFirst.Application.Gameplay
 @using MathFirst.Application.Lifecycle
 @using MathFirst.Application.Navigation
 @using MathFirst.Application.Practice
@@ -22,6 +23,7 @@
 @inject IAppBackNavigationCoordinator BackCoordinator
 @inject IHapticFeedbackService HapticService
 @inject IAppResetCoordinator ResetCoordinator
+@inject CyberDefenseSoundFeedback SoundFeedback
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceScopeFactory ScopeFactory
 
@@ -250,6 +252,25 @@
             }
         </section>
 
+        <section class="settings-card" aria-labelledby="settings-sound-title">
+            <h2 id="settings-sound-title" class="settings-section-title">@Localizer["Settings_SoundEffectsTitle"]</h2>
+            <p class="setting-help">@Localizer["Settings_SoundEffectsHelp"]</p>
+            <div class="choice-grid choice-grid-two">
+                <button type="button"
+                        class="choice-button @(_soundEffectsEnabled ? "active" : null)"
+                        aria-pressed="@_soundEffectsEnabled"
+                        @onclick="() => SetSoundEffects(true)">
+                    @Localizer["Common_On"]
+                </button>
+                <button type="button"
+                        class="choice-button @(!_soundEffectsEnabled ? "active" : null)"
+                        aria-pressed="@(!_soundEffectsEnabled)"
+                        @onclick="() => SetSoundEffects(false)">
+                    @Localizer["Common_Off"]
+                </button>
+            </div>
+        </section>
+
         <!-- 6. PRIVACY -->
         <section class="settings-card" aria-labelledby="settings-privacy-title">
             <div class="settings-action-header">
@@ -407,6 +428,7 @@
     private string _selectedLanguage = LanguagePreferencePolicy.SystemPreferenceCode;
     private NumericKeypadLayout _selectedKeypadLayout = NumericKeypadLayout.Numpad;
     private bool _hapticFeedbackEnabled = true;
+    private bool _soundEffectsEnabled = true;
     private ConfirmAction _activeConfirmAction = ConfirmAction.None;
     private ElementReference _confirmationPanel;
     private bool _pendingConfirmationVisibility;
@@ -420,6 +442,7 @@
         _selectedLanguage = Localizer.SelectedLanguagePreference;
         _selectedKeypadLayout = PreferenceStore.GetNumericKeypadLayout();
         _hapticFeedbackEnabled = PreferenceStore.GetHapticFeedbackEnabled();
+        _soundEffectsEnabled = SoundFeedback.IsEnabled;
 
         if (CyberDefensePreferences.GetCyberDefenseEnabled())
         {
@@ -623,6 +646,12 @@
         _resetFeedbackMessage = null;
     }
 
+    private void SetSoundEffects(bool enabled)
+    {
+        SoundFeedback.SetEnabled(enabled);
+        _soundEffectsEnabled = SoundFeedback.IsEnabled;
+    }
+
     private void PromptConfirm(ConfirmAction action)
     {
         _activeConfirmAction = action;
@@ -655,6 +684,7 @@
         PreferenceStore.SetThemePreference(ThemePreference.System);
         PreferenceStore.SetNumericKeypadLayout(NumericKeypadLayout.Numpad);
         PreferenceStore.SetHapticFeedbackEnabled(true);
+        SetSoundEffects(true);
         PreferenceStore.ResetPracticePreferences();
 
         ThemeService.ResetPreference();

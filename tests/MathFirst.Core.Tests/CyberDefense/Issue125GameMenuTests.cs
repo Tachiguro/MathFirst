@@ -914,19 +914,19 @@ public sealed class Issue125GameMenuTests : IDisposable
         using var store = new SqliteGameplayStore(Path.Combine(directory, "synthetic-issue125-faults.db"));
         await store.InitializeAsync();
         await MenuFixture.SeedAsync(store, CyberDefenseLevelPolicy.GetCumulativeXpThreshold(5));
-        var faults = FailingProgressionStore.Wrap(store);
+        var faults = FaultingGameplayStore.Wrap(store);
 
-        faults.Fail = true;
+        faults.FailProgressionRead = true;
         using var vm = new UpgradeTerminalViewModel(faults.Proxy);
         await Assert.ThrowsAsync<InvalidOperationException>(() => vm.InitializeAsync());
         Assert.False(vm.HasAuthoritativeStatus);
         Assert.False(vm.IsUpgradeDiscovered);
 
-        faults.Fail = false;
+        faults.FailProgressionRead = false;
         await vm.RefreshAsync();
         Assert.True(vm.IsUpgradeDiscovered);
 
-        faults.Fail = true;
+        faults.FailProgressionRead = true;
         await Assert.ThrowsAsync<InvalidOperationException>(() => vm.RefreshAsync());
         Assert.True(vm.IsUpgradeDiscovered);
         vm.Dispose();
@@ -1072,7 +1072,9 @@ public sealed class Issue125GameMenuTests : IDisposable
         bool PendingBossVictory = false,
         ArithmeticOperation? MasteredOperation = null,
         Func<SqliteGameplayStore, Task>? SeedCombat = null,
-        TimeProvider? CombatEffectClock = null);
+        TimeProvider? CombatEffectClock = null,
+        ICyberDefenseSoundDriver? SoundDriver = null,
+        bool FailCombatTransaction = false);
 
     internal sealed class MenuFixture : IAsyncDisposable
     {
@@ -1092,6 +1094,7 @@ public sealed class Issue125GameMenuTests : IDisposable
         public AppBackNavigationCoordinator Back { get; }
         public CyberDefenseSessionState ReplayRequests { get; }
         public CyberDefensePresentationSequence Ceremony { get; }
+        public CyberDefenseSoundFeedback SoundFeedback => _services.GetRequiredService<CyberDefenseSoundFeedback>();
 
         public bool IsUpgradeTerminalOpen => Field<bool>("_isUpgradeTerminalOpen");
         public bool IsTutorialOpen => Field<bool>("_isTutorialOpen");
@@ -1149,7 +1152,14 @@ public sealed class Issue125GameMenuTests : IDisposable
 
             var learner = new SyntheticLearner(progression, items);
             var session = new TrainingSession(learner, clock, preferenceStore: preferences);
-            var coordinator = new CyberDefenseCombatCoordinator(store, new CyberDefenseSubmissionConsumer(store, learner));
+            IGameplayStore combatStore = store;
+            if (options.FailCombatTransaction)
+            {
+                var faults = FaultingGameplayStore.Wrap(store);
+                faults.FailCombatTransaction = true;
+                combatStore = faults.Proxy;
+            }
+            var coordinator = new CyberDefenseCombatCoordinator(combatStore, new CyberDefenseSubmissionConsumer(combatStore, learner));
             var ceremony = new CyberDefensePresentationSequence(async (_, ct) =>
             {
                 try { await Task.Delay(10, ct); } catch (OperationCanceledException) { }
@@ -1176,10 +1186,16 @@ public sealed class Issue125GameMenuTests : IDisposable
                 .AddSingleton<IAppResetCoordinator>(new NoResetCoordinator())
                 .AddSingleton<IAppBackNavigationCoordinator>(back)
                 .AddSingleton<IHapticFeedbackService>(new SilentHaptics())
-                .AddSingleton<IJSRuntime>(new NoJsRuntime())
-                .BuildServiceProvider();
+                .AddSingleton<IJSRuntime>(new NoJsRuntime());
+            if (options.SoundDriver is { } soundDriver)
+            {
+                services.AddSingleton<ICyberDefenseSoundPreferences>(preferences);
+                services.AddSingleton(soundDriver);
+                services.AddSingleton<CyberDefenseSoundFeedback>();
+            }
 
-            var fixture = new MenuFixture(directory, services, session, store, localizer, preferences, learner, clock, back, replay, ceremony);
+            var fixture = new MenuFixture(directory, services.BuildServiceProvider(), session, store, localizer,
+                preferences, learner, clock, back, replay, ceremony);
             await fixture.MountAsync();
             return fixture;
         }
@@ -1380,9 +1396,12 @@ public sealed class Issue125GameMenuTests : IDisposable
     }
 
     internal sealed class MenuPreferences(string language, bool cyberDefense, bool tutorialCompleted)
-        : IPreferenceStore, ICyberDefenseModePreferences, ICyberDefenseTutorialPreferences
+        : IPreferenceStore, ICyberDefenseModePreferences, ICyberDefenseTutorialPreferences, ICyberDefenseSoundPreferences
     {
         private bool _tutorialCompleted = tutorialCompleted;
+        private bool _soundEffectsEnabled = true;
+        public bool GetSoundEffectsEnabled() => _soundEffectsEnabled;
+        public void SetSoundEffectsEnabled(bool enabled) => _soundEffectsEnabled = enabled;
         public int ModeWrites { get; private set; }
         public bool GetCyberDefenseEnabled() => cyberDefense;
         public void SetCyberDefenseEnabled(bool enabled) => ModeWrites++;
@@ -1411,6 +1430,7 @@ public sealed class Issue125GameMenuTests : IDisposable
         private LearnerSnapshot _snapshot = new(initial, new Dictionary<string, ItemLearningState>(items ?? new Dictionary<string, ItemLearningState>(), StringComparer.Ordinal), [], 1, LearnerProgression.DefaultSchemaVersion);
 
         public int CommitCalls { get; private set; }
+        public bool FailCommit { get; set; }
         public IReadOnlyList<AttemptRecord> Attempts => _snapshot.RecentAttempts;
         public string StoragePath => "synthetic://issue125-learner";
         public Task InitializeAsync(CancellationToken ct = default) => Task.CompletedTask;
@@ -1428,6 +1448,7 @@ public sealed class Issue125GameMenuTests : IDisposable
         public Task<PersistenceResult> CommitSubmissionAsync(SubmissionChangeSet change, CancellationToken ct = default)
         {
             CommitCalls++;
+            if (FailCommit) return Task.FromResult(PersistenceResult.Unavailable("Synthetic failure"));
             var items = _snapshot.ItemStates.ToDictionary(p => p.Key, p => p.Value);
             items[change.UpdatedItemState.FactId] = change.UpdatedItemState;
             _snapshot = new LearnerSnapshot(change.UpdatedProgression, items, _snapshot.RecentAttempts.Append(change.Attempt).ToArray(), change.ExpectedRevision + 1, LearnerProgression.DefaultSchemaVersion);
@@ -1459,25 +1480,30 @@ public sealed class Issue125GameMenuTests : IDisposable
         public void Advance(long milliseconds) => _now += milliseconds;
     }
 
-    /// <summary>Forwards to the real synthetic SQLite store and fails the progression read on demand.</summary>
-    public class FailingProgressionStore : DispatchProxy
+    /// <summary>Forwards to the real synthetic SQLite store with configurable failures.</summary>
+    public class FaultingGameplayStore : DispatchProxy
     {
         private IGameplayStore _inner = null!;
-        public volatile bool Fail;
+        public volatile bool FailProgressionRead;
+        public bool FailCombatTransaction { get; set; }
         public IGameplayStore Proxy => (IGameplayStore)(object)this;
 
-        public static FailingProgressionStore Wrap(IGameplayStore inner)
+        public static FaultingGameplayStore Wrap(IGameplayStore inner)
         {
-            var proxy = (FailingProgressionStore)(object)Create<IGameplayStore, FailingProgressionStore>();
+            var proxy = (FaultingGameplayStore)(object)Create<IGameplayStore, FaultingGameplayStore>();
             proxy._inner = inner;
             return proxy;
         }
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            if (Fail && targetMethod!.Name == nameof(IGameplayStore.GetProgressionAsync))
+            if (FailProgressionRead && targetMethod!.Name == nameof(IGameplayStore.GetProgressionAsync))
             {
                 return Task.FromException<CyberDefenseProgressionRecord>(new InvalidOperationException("Synthetic unreadable progression snapshot"));
+            }
+            if (FailCombatTransaction && targetMethod!.Name == nameof(IGameplayStore.ApplyAttemptTransactionAsync))
+            {
+                return Task.FromException<CyberDefenseReceiptRecord>(new InvalidOperationException("Synthetic combat commit failure"));
             }
             try { return targetMethod!.Invoke(_inner, args); }
             catch (TargetInvocationException e) { ExceptionDispatchInfo.Capture(e.InnerException!).Throw(); throw; }

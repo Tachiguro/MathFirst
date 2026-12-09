@@ -43,6 +43,10 @@ public static class MauiProgram
 			sp => sp.GetRequiredService<MauiPreferenceStore>());
 		builder.Services.AddSingleton<ICyberDefenseTutorialPreferences>(
 			sp => sp.GetRequiredService<MauiPreferenceStore>());
+		builder.Services.AddSingleton<ICyberDefenseSoundPreferences>(
+			sp => sp.GetRequiredService<MauiPreferenceStore>());
+		builder.Services.AddSingleton<ICyberDefenseSoundDriver, MauiCombatSoundDriver>();
+		builder.Services.AddSingleton<CyberDefenseSoundFeedback>();
 		builder.Services.AddSingleton<CyberDefenseSessionState>();
 		builder.Services.AddSingleton<ICyberDefenseTutorialReplayRequests>(
 			sp => sp.GetRequiredService<CyberDefenseSessionState>());
