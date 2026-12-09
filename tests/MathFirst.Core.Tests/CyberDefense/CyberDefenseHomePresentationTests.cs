@@ -1196,7 +1196,7 @@ namespace MathFirst.Core.Tests.CyberDefense
                     shownStage = Sequence.Stage;
                 };
                 _services = new ServiceCollection().AddLogging()
-                    .AddSingleton(visualClock ?? TimeProvider.System)
+                    .AddSingleton(visualClock ?? new ImmediateVisualClock())
                     .AddSingleton(Session).AddSingleton(Sequence).AddSingleton<IGameplayStore>(_faults.Proxy)
                     .AddSingleton<ICyberDefenseCombatCoordinator>(_coordinator)
                     .AddSingleton<ILocalizationService>(new LocalizationService())
@@ -1404,6 +1404,31 @@ namespace MathFirst.Core.Tests.CyberDefense
                 builder.OpenComponent<global::MathFirst.Core.Tests.Home>(0);
                 builder.AddComponentReferenceCapture(1, home => Capture((global::MathFirst.Core.Tests.Home)home));
                 builder.CloseComponent();
+            }
+        }
+
+        /// <summary>
+        /// Issue #152: sequenced combat effects are awaited before the recap or feedback opens. Tests that do not
+        /// exercise the visual lifetime complete every visual timer immediately on the thread pool, so no test in this
+        /// suite depends on wall-clock effect durations.
+        /// </summary>
+        private sealed class ImmediateVisualClock : TimeProvider
+        {
+            public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+            {
+                var timer = new ImmediateTimer();
+                if (dueTime != global::System.Threading.Timeout.InfiniteTimeSpan)
+                    ThreadPool.QueueUserWorkItem(_ => { if (!timer.IsDisposed) callback(state); });
+                return timer;
+            }
+
+            private sealed class ImmediateTimer : ITimer
+            {
+                private int _disposed;
+                public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+                public bool Change(TimeSpan dueTime, TimeSpan period) => false;
+                public void Dispose() => Interlocked.Exchange(ref _disposed, 1);
+                public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
             }
         }
 
