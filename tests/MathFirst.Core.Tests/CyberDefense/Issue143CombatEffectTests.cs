@@ -582,7 +582,7 @@ public sealed class Issue143CombatEffectTests : IDisposable
 
     public void Dispose() => _suite.Dispose();
 
-    private sealed class CombatEffectClock : TimeProvider
+    internal sealed class CombatEffectClock : TimeProvider
     {
         private readonly List<OneShotTimer> _timers = [];
         private long _elapsed;

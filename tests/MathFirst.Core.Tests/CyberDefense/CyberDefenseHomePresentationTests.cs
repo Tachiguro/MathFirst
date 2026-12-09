@@ -940,7 +940,8 @@ namespace MathFirst.Core.Tests.CyberDefense
         [InlineData(true)]
         public async Task Issue136_OneSectorCompletion_PresentsOneBossResultCardWithOneCompletionHeading(bool remount)
         {
-            await using var fixture = await Fixture.Create();
+            var visualClock = new Issue143CombatEffectTests.CombatEffectClock();
+            await using var fixture = await Fixture.Create(visualClock: visualClock);
             var stages = new List<CyberDefensePresentationStage>();
             fixture.Sequence.Changed += () => { if (stages.Count == 0 || stages[^1] != fixture.Sequence.Stage) stages.Add(fixture.Sequence.Stage); };
             var revision = fixture.Session.FactInstanceRevision;
@@ -951,17 +952,34 @@ namespace MathFirst.Core.Tests.CyberDefense
             await Task.WhenAny(shown, submission);
             await fixture.Render();
             var card = await fixture.Html();
+            Assert.Contains("data-combat-effect=\"boss-defeat\"", card);
             Assert.Equal(1, Count(card, "class=\"combat-ceremony-overlay\""));
             Assert.Equal(1, Count(card, "role=\"dialog\""));
             Assert.Equal(1, Count(card, ">Boss defeated!<"));
             Assert.Equal(1, Count(card, "Sector 1 complete"));
             Assert.Equal(1, Count(card, "ceremony-continue"));
 
-            // Revalidation ticks neither replace nor duplicate the card.
+            // Revalidation ticks leave the entire card stable while the effect is still active.
             (await fixture.NextDelay()).TrySetResult();
             await fixture.NextDelay();
+            const int bossEffectExpiryMs = 820 + 100;
+            await fixture.Dispatch(() => visualClock.Advance(bossEffectExpiryMs - 1));
             await fixture.Render();
             Assert.Equal(card, await fixture.Html());
+
+            // The effect expires independently of the recap and its Continue gate.
+            await fixture.Dispatch(() => visualClock.Advance(1));
+            await fixture.Render();
+            var expiredCard = await fixture.Html();
+            Assert.DoesNotContain("data-combat-effect=", expiredCard);
+            Assert.Equal(1, Count(expiredCard, "class=\"combat-ceremony-overlay\""));
+            Assert.Equal(1, Count(expiredCard, "role=\"dialog\""));
+            Assert.Equal(1, Count(expiredCard, ">Boss defeated!<"));
+            Assert.Equal(1, Count(expiredCard, "Sector 1 complete"));
+            Assert.Equal(1, Count(expiredCard, "ceremony-continue"));
+            Assert.Equal(CyberDefensePresentationStage.Recap, fixture.Sequence.Stage);
+            Assert.True(fixture.Sequence.CanContinue);
+            Assert.Equal(revision, fixture.Session.FactInstanceRevision);
 
             await fixture.Continue();
             await submission;
@@ -1145,7 +1163,7 @@ namespace MathFirst.Core.Tests.CyberDefense
                 Assert.Equal(1, (await Store.GetRunStateAsync()).ShieldCapacity);
             }
 
-            private Fixture()
+            private Fixture(TimeProvider? visualClock)
             {
                 Directory.CreateDirectory(_directory);
                 Store = new SqliteGameplayStore(Path.Combine(_directory, "gameplay.db"));
@@ -1167,6 +1185,7 @@ namespace MathFirst.Core.Tests.CyberDefense
                     shownStage = Sequence.Stage;
                 };
                 _services = new ServiceCollection().AddLogging()
+                    .AddSingleton(visualClock ?? TimeProvider.System)
                     .AddSingleton(Session).AddSingleton(Sequence).AddSingleton<IGameplayStore>(_faults.Proxy)
                     .AddSingleton<ICyberDefenseCombatCoordinator>(_coordinator)
                     .AddSingleton<ILocalizationService>(new LocalizationService())
@@ -1179,9 +1198,10 @@ namespace MathFirst.Core.Tests.CyberDefense
                     .AddSingleton<IJSRuntime>(new NoJs()).BuildServiceProvider();
             }
 
-            public static async Task<Fixture> Create(bool victory = true, bool recoveredStartup = false, bool ordinary = false, bool calm = false, bool upgrades = false, bool withoutFirewall = false)
+            public static async Task<Fixture> Create(bool victory = true, bool recoveredStartup = false, bool ordinary = false,
+                bool calm = false, bool upgrades = false, bool withoutFirewall = false, TimeProvider? visualClock = null)
             {
-                var f = new Fixture();
+                var f = new Fixture(visualClock);
                 f.Preferences.SetCyberDefenseEnabled(!calm);
                 await f.Store.InitializeAsync();
                 for (var i = 0; i < (ordinary ? 0 : victory ? 21 : 24); i++)
