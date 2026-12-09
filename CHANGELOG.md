@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Issue #144 Cyber Defense Combat Sound
+
+- Confirmed Cyber Defense combat results play short original sounds for hits, critical hits, damage, shield blocks, enemy defeats, and boss defeats. Sound effects have a separate On/Off setting from haptic feedback. [Regression coverage](docs/TESTING.md#50-issue-144-combat-sound-and-audio-preference)
+
 ### Issue #143 Cyber Defense Combat Effects
 
 - Confirmed hits now produce a short recoil, an energy ring, sparks, and the actual damage. Critical strikes have a larger angular burst. Incorrect answers show a shield pulse on actual absorption and report any HP lost.

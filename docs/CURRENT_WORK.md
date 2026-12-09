@@ -9,6 +9,8 @@ This document provides operational context for current repository work.
 
 ## 1. Operational State
 
+- **Combat sound**: [Issue #144](https://github.com/Tachiguro/MathFirst/issues/144) tracks `MF-CYBER-017`, the receipt-driven cues and independent local sound setting. [Automated coverage and device limits](TESTING.md#50-issue-144-combat-sound-and-audio-preference)
+
 - **Current Program Position**:
   - `MF-CYBER-007` (Critical Strike & Overdrive, [Issue #90](https://github.com/Tachiguro/MathFirst/issues/90)) was complete, fully validated, and merged into `main` through [PR #91](https://github.com/Tachiguro/MathFirst/pull/91) at `74b02362bd4fbc78a15ac814ef90e2f014491e6d` on 2026-10-21 (validated candidate `9862eec9c6073e54a865d481ed28f3296cfdd268`, 5,095 Core tests in Debug and Release).
   - `MF-CYBER-093` (Orphaned Pending Intent Recovery after Learner RevisionConflict, [Issue #93](https://github.com/Tachiguro/MathFirst/issues/93)) is complete, fully validated, and merged into `main` via [PR #95](https://github.com/Tachiguro/MathFirst/pull/95) at merge commit `13ec44cbd00e65a163b5ec18823d8b78eba085ea` on 2026-10-22 (validated candidate `813e922b46fffdba11aad6b6910c579a234a39e9`, 5,110 Core tests in Debug and Release). Issue #93 is CLOSED/completed.

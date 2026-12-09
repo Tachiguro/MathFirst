@@ -5,7 +5,8 @@ using MathFirst.Application.Practice;
 using MathFirst.Domain;
 using Microsoft.Maui.Storage;
 
-public sealed class MauiPreferenceStore : IPreferenceStore, ICyberDefenseModePreferences, ICyberDefenseTutorialPreferences
+public sealed class MauiPreferenceStore : IPreferenceStore, ICyberDefenseModePreferences,
+    ICyberDefenseTutorialPreferences, ICyberDefenseSoundPreferences
 {
     private const string ThemeKey = "mathfirst.theme_preference";
     private const string LanguageKey = "mathfirst.language_preference";
@@ -17,6 +18,7 @@ public sealed class MauiPreferenceStore : IPreferenceStore, ICyberDefenseModePre
     private const string DivisionEnabledKey = "mathfirst.operation.division_enabled";
     private const string PracticeTimeSettingKey = "mathfirst.practice_time_setting";
     private const string HapticFeedbackEnabledKey = "mathfirst.haptic_feedback_enabled";
+    private const string SoundEffectsEnabledKey = "mathfirst.cyber_defense.sound_effects_enabled";
     private const string CyberDefenseEnabledKey = "mathfirst.cyber_defense_enabled";
     private const string TutorialCompletedKey = "mathfirst.cyber_defense.tutorial_completed";
 
@@ -65,6 +67,12 @@ public sealed class MauiPreferenceStore : IPreferenceStore, ICyberDefenseModePre
 
     public void SetHapticFeedbackEnabled(bool enabled) =>
         Preferences.Default.Set(HapticFeedbackEnabledKey, enabled);
+
+    public bool GetSoundEffectsEnabled() =>
+        Preferences.Default.Get(SoundEffectsEnabledKey, true);
+
+    public void SetSoundEffectsEnabled(bool enabled) =>
+        Preferences.Default.Set(SoundEffectsEnabledKey, enabled);
 
     public bool GetOperationEnabled(ArithmeticOperation operation) =>
         Preferences.Default.Get(GetOperationKey(operation), operation == ArithmeticOperation.Addition);
@@ -144,6 +152,7 @@ public sealed class MauiPreferenceStore : IPreferenceStore, ICyberDefenseModePre
         Preferences.Default.Remove(LanguageKey);
         Preferences.Default.Remove(NumericKeypadLayoutKey);
         Preferences.Default.Remove(HapticFeedbackEnabledKey);
+        Preferences.Default.Remove(SoundEffectsEnabledKey);
         Preferences.Default.Remove(TutorialCompletedKey);
         ResetPracticePreferences();
     }

@@ -652,6 +652,7 @@
     private readonly record struct CombatEffectContext(long LearnerGeneration, long GateRevision, long VisibilityRevision);
     private CombatEffectContext _combatEffectContext;
     private CyberDefenseCombatVisual? _combatEffect;
+    private CyberDefenseSoundFeedback? CombatSound => Services.GetService(typeof(CyberDefenseSoundFeedback)) as CyberDefenseSoundFeedback;
     private CancellationTokenSource? _combatEffectExpiry;
     private long _combatEffectVisibilityRevision;
     private readonly object _terminalRefreshLock = new();
@@ -1011,6 +1012,7 @@
         Ceremony.Changed -= OnCeremonyChanged;
         _presentationLifetime.Cancel();
         ClearCombatEffect();
+        CombatSound?.Stop();
         Ceremony.Cancel();
         // An unacknowledged presentation is dropped, never acknowledged: the committed answer stays held for re-entry.
         _committedPresentationGate = null;
@@ -1291,6 +1293,8 @@
 
                 var eval = Session.SubmitAnswer(parsedAnswer);
                 var submissionId = eval.ChangeSet.SubmissionId;
+                var sound = wasEligibleAtSubmission && CanShowCombatEffect(combatEffectContext) ? CombatSound : null;
+                var soundSubmission = sound?.BeginSubmission(submissionId);
 
                 await CombatCoordinator.AwaitQuestionBoundFirewallActivationAsync(Session.FactInstanceRevision);
                 var boundDamage = await CombatCoordinator.GetOrBindEffectiveAttackDamageAsync(Session.FactInstanceRevision);
@@ -1319,6 +1323,8 @@
                 {
                     var consumption = await CombatCoordinator.ConsumeCommittedAttemptAsync(submissionId);
                     receipt = consumption?.Receipt;
+                    if (persistence.IsSuccess && CanShowCombatEffect(combatEffectContext))
+                        sound?.PlayCommitted(soundSubmission, consumption);
                     ShowCombatEffect(consumption, combatEffectContext);
                     presentations = await ResolveCommittedPresentationsAsync(presentationBaseline, submissionId, generation);
                 }
@@ -1937,6 +1943,7 @@
     private void PausePractice()
     {
         ClearCombatEffect();
+        CombatSound?.Stop();
         Session.PausePractice();
         _shouldFocusInput = false;
         _shouldFocusPrimaryOverlay = true;
@@ -2349,6 +2356,7 @@
 
         // Synchronously pause timing before any await
         ClearCombatEffect();
+        CombatSound?.Stop();
         _wasTimingSuspendedByTerminal = Session.IsTimingActive;
         Session.PauseItemTiming();
 

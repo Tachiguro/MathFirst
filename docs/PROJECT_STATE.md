@@ -27,6 +27,14 @@ This document records stable, verified facts about MathFirst. It excludes transi
 - **Inactive platforms**: iOS and Mac Catalyst are not active targets.
 - **Current priority**: Windows and Android are the active native product priorities; Android is increasingly prioritized for eventual Google Play publication while Windows remains primary.
 
+### Cyber Defense combat sound
+
+[Issue #144](https://github.com/Tachiguro/MathFirst/issues/144) generates original, mono PCM sound effects in memory. An eligible foreground answer submission grants one playback opportunity. Only its matching, newly applied combat receipt can consume that opportunity, after successful learner and combat persistence. Recovery, duplicate receipts, renderer updates, and startup do not grant playback. Defeat replaces the base hit, with a separate boss effect. Authoritative shield absorption with residual HP loss plays one composite shield-and-damage clip. The receipt and existing combat and learning state remain authoritative regardless of playback.
+
+Native playback gives Android explicit, non-delayed transient audio focus and ringer, media mute, and Do Not Disturb checks before each cue. Android uses a static `AudioTrack` and releases it on completion, focus loss, a received policy change that disallows playback, or output becoming noisy. On Android 10 and later the system handles in-flight Do Not Disturb changes through its own mixer policy. Windows uses an in-memory wave stream through the system-mixed game-effects `MediaPlayer` category and closes the player on completion, failure, interruption reported as a pause, or default output change. Web Audio would also need native Android mediation for these policy and focus contracts. The app owns one playback lease, replaces it without overlap, and stops it on backgrounding, pause, opening the Upgrade Terminal, navigation away from the combat screen, or Sound effects Off. The longest clip is 320 ms and a 750 ms watchdog releases a lease if completion is missed. Platform failures drop the cue without retrying gameplay or playback.
+
+`mathfirst.cyber_defense.sound_effects_enabled` is one boolean in the existing local MAUI preference store. A missing value enables sounds subject to interaction and platform eligibility. Settings UI reset restores On, full preference reset removes the key, and practice-only reset leaves it in place. Haptics use their own key and driver. The existing `USER_DATA` profile and Android backup rules continue to apply. The sound feature adds no network, telemetry, account, microphone, SDK, permission, or database flow or migration. Native builds and synthetic regressions leave physical listening and platform runtime compatibility for owner device acceptance. [Test evidence and limitations](TESTING.md#50-issue-144-combat-sound-and-audio-preference)
+
 ---
 
 ## 3. Current Implemented Learning and Persistence Baseline

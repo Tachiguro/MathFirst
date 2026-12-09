@@ -35,6 +35,40 @@ using Xunit;
 
 public sealed class SettingsAchievementsRenderingTests
 {
+    [Theory]
+    [InlineData("en", "Sound effects")]
+    [InlineData("de", "Soundeffekte")]
+    [InlineData("ru", "Звуковые эффекты")]
+    public async Task SoundEffectsHasItsOwnLocalizedSettingsGroup(string language, string title)
+    {
+        var localizer = new LocalizationService();
+        localizer.ApplyLanguagePreference(language);
+        await using var fixture = await SettingsFixture.CreateAsync(this, localizer: localizer);
+
+        var html = WebUtility.HtmlDecode(await fixture.GetHtmlAsync());
+        Assert.Contains("aria-labelledby=\"settings-sound-title\"", html, StringComparison.Ordinal);
+        Assert.Contains($"id=\"settings-sound-title\" class=\"settings-section-title\">{title}</h2>", html, StringComparison.Ordinal);
+        Assert.Contains("aria-labelledby=\"settings-haptic-title\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SettingsSoundToggleIsIndependentAndUiResetRestoresItsDefault()
+    {
+        await using var fixture = await SettingsFixture.CreateAsync(this);
+        Assert.True(fixture.Preferences.GetSoundEffectsEnabled());
+        Assert.True(fixture.Preferences.GetHapticFeedbackEnabled());
+        await fixture.InvokeSoundSettingsActionAsync("SetSoundEffects", false);
+        Assert.False(fixture.Preferences.GetSoundEffectsEnabled());
+        Assert.True(fixture.Preferences.GetHapticFeedbackEnabled());
+
+        await fixture.InvokeSoundSettingsActionAsync("SetHapticFeedback", false);
+        Assert.False(fixture.Preferences.GetHapticFeedbackEnabled());
+        Assert.False(fixture.Preferences.GetSoundEffectsEnabled());
+
+        await fixture.InvokeSoundSettingsActionAsync("ExecuteResetUiPreferences");
+        Assert.True(fixture.Preferences.GetSoundEffectsEnabled());
+    }
+
     private static string GetSubsectionHtml(string html)
     {
         const string marker = "cyber-achievements-subsection";
@@ -959,6 +993,14 @@ public sealed class SettingsAchievementsRenderingTests
             return WebUtility.HtmlDecode(raw);
         }
 
+        public Task InvokeSoundSettingsActionAsync(string methodName, params object[] arguments) =>
+            _renderer.Dispatcher.InvokeAsync(() =>
+            {
+                var method = typeof(Settings).GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.NotNull(method);
+                method.Invoke(_settings, arguments);
+            });
+
         public async Task<Task> StartLoadAchievementsAsync()
         {
             Task loadTask = null!;
@@ -1105,7 +1147,8 @@ public sealed class SettingsAchievementsRenderingTests
         }
     }
 
-    private sealed class TestPreferenceStore : IPreferenceStore, ICyberDefenseModePreferences, ICyberDefenseTutorialPreferences
+    private sealed class TestPreferenceStore : IPreferenceStore, ICyberDefenseModePreferences,
+        ICyberDefenseTutorialPreferences, ICyberDefenseSoundPreferences
     {
         private bool _cyberDefense = true;
         private bool _tutorialCompleted;
@@ -1113,6 +1156,7 @@ public sealed class SettingsAchievementsRenderingTests
         private ThemePreference _theme = ThemePreference.System;
         private NumericKeypadLayout _keypad = NumericKeypadLayout.Numpad;
         private bool _haptic = true;
+        private bool _sound = true;
         private PracticeTimeSetting _timeSetting = PracticeTimeSetting.Standard;
         private readonly Dictionary<ArithmeticOperation, bool> _ops = new();
 
@@ -1128,6 +1172,8 @@ public sealed class SettingsAchievementsRenderingTests
         public void SetLanguagePreference(string languageCode) => _language = languageCode;
         public bool GetHapticFeedbackEnabled() => _haptic;
         public void SetHapticFeedbackEnabled(bool enabled) => _haptic = enabled;
+        public bool GetSoundEffectsEnabled() => _sound;
+        public void SetSoundEffectsEnabled(bool enabled) => _sound = enabled;
         public bool GetOperationEnabled(ArithmeticOperation operation) => _ops.GetValueOrDefault(operation, true);
         public void SetOperationEnabled(ArithmeticOperation operation, bool enabled) => _ops[operation] = enabled;
         public IReadOnlyList<ArithmeticOperation> GetEnabledOperations() =>
@@ -1138,6 +1184,7 @@ public sealed class SettingsAchievementsRenderingTests
         public void ResetPracticePreferences() => _ops.Clear();
         public void ResetAllPreferences()
         {
+            _sound = true;
             _ops.Clear();
             _cyberDefense = true;
             _tutorialCompleted = false;

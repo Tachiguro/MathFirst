@@ -15,6 +15,205 @@ public sealed class Issue143CombatEffectTests : IDisposable
     private readonly Issue125GameMenuTests _suite = new();
 
     [Fact]
+    public async Task SoundPlaysOnlyAfterAFreshCommitAndDoesNotReplayOnRemount()
+    {
+        var driver = new RecordingSoundDriver();
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, SoundDriver: driver));
+        Assert.Empty(driver.Cues);
+        await f.StartAsync();
+        Assert.Empty(driver.Cues);
+
+        await f.SubmitAsync(correct: true);
+        Assert.Equal([CyberDefenseSoundCue.Hit], driver.Cues);
+        Assert.Equal("hit", EffectKind(await f.RenderedHtmlAsync()));
+
+        f.Localizer.ApplyLanguagePreference("de");
+        await f.NavigateToSettingsAndBackAsync();
+        Assert.Equal([CyberDefenseSoundCue.Hit], driver.Cues);
+        Assert.Equal(0, driver.Active);
+        Assert.Single(f.Learner.Attempts);
+    }
+
+    [Fact]
+    public async Task FailedLearningCommitAndRecoveryDoNotPlayCombatSound()
+    {
+        var driver = new RecordingSoundDriver();
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, SoundDriver: driver));
+        await f.StartAsync();
+        f.Learner.FailCommit = true;
+        await f.SubmitAsync(correct: true);
+        Assert.Empty(driver.Cues);
+        Assert.Empty(f.Learner.Attempts);
+
+        f.Learner.FailCommit = false;
+        await f.InvokeAsync("RecoverFromPersistenceFailureAsync");
+        Assert.Single(f.Learner.Attempts);
+        Assert.Empty(driver.Cues);
+    }
+
+    [Fact]
+    public async Task FailedCombatCommitLeavesAnAcceptedAnswerSilent()
+    {
+        var driver = new RecordingSoundDriver();
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, SoundDriver: driver, FailCombatTransaction: true));
+        await f.StartAsync();
+        await f.SubmitAsync(correct: true);
+
+        var attempt = Assert.Single(f.Learner.Attempts);
+        Assert.Null(await f.Store.GetReceiptAsync(attempt.SubmissionId));
+        Assert.Empty(driver.Cues);
+        Assert.DoesNotContain("data-combat-effect=", await f.RenderedHtmlAsync());
+    }
+
+    [Fact]
+    public async Task SoundDropsPendingReceiptsOnDisableAndBackgroundAndStopsTheCurrentCue()
+    {
+        var driver = new RecordingSoundDriver();
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, SoundDriver: driver,
+            CombatEffectClock: new CombatEffectClock()));
+        await f.StartAsync();
+        await f.SubmitAsync(correct: true);
+        Assert.Equal(1, driver.Active);
+
+        var sound = f.SoundFeedback;
+        var disabled = FreshPartialBlock("disabled");
+        var pending = sound.BeginSubmission(disabled.SubmissionId);
+        sound.SetEnabled(false);
+        Assert.Equal(0, driver.Active);
+        Assert.False(f.Preferences.GetSoundEffectsEnabled());
+        Assert.Null(sound.BeginSubmission("while-off"));
+        sound.SetEnabled(true);
+        sound.PlayCommitted(pending, disabled);
+        Assert.Single(driver.Cues);
+
+        var background = FreshPartialBlock("background");
+        pending = sound.BeginSubmission(background.SubmissionId);
+        await f.Dispatch(() => f.Session.SetAppForeground(false));
+        Assert.Null(sound.BeginSubmission("while-backgrounded"));
+        await f.Dispatch(() => f.Session.SetAppForeground(true));
+        sound.PlayCommitted(pending, background);
+        Assert.Single(driver.Cues);
+
+        var foreground = FreshPartialBlock("foreground");
+        sound.PlayCommitted(sound.BeginSubmission(foreground.SubmissionId), foreground);
+        Assert.Equal(1, driver.Active);
+        await f.Dispatch(() => f.Session.SetAppForeground(false));
+        Assert.Equal(0, driver.Active);
+        await f.Dispatch(() => f.Session.SetAppForeground(true));
+        Assert.Equal([CyberDefenseSoundCue.Hit, CyberDefenseSoundCue.ShieldAndDamage], driver.Cues);
+    }
+
+    [Fact]
+    public async Task OnlyTheLatestMatchingFreshReceiptPlaysOnce_AndPlaybackIsBounded()
+    {
+        var driver = new RecordingSoundDriver();
+        var clock = new CombatEffectClock();
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, SoundDriver: driver, CombatEffectClock: clock));
+        var sound = f.SoundFeedback;
+
+        var stale = FreshPartialBlock("stale");
+        var staleSubmission = sound.BeginSubmission(stale.SubmissionId);
+        var fresh = FreshPartialBlock("fresh");
+        var freshSubmission = sound.BeginSubmission(fresh.SubmissionId);
+        sound.PlayCommitted(staleSubmission, stale);
+        sound.PlayCommitted(null, fresh);
+        Assert.Empty(driver.Cues);
+
+        sound.PlayCommitted(freshSubmission, fresh);
+        sound.PlayCommitted(freshSubmission, fresh);
+        sound.PlayCommitted(sound.BeginSubmission(fresh.SubmissionId),
+            CyberDefenseConsumptionResult.AlreadyConsumed(fresh.Receipt!));
+        sound.PlayCommitted(sound.BeginSubmission("uncommitted"),
+            CyberDefenseConsumptionResult.UncommittedLearnerAttempt("uncommitted"));
+        Assert.Equal([CyberDefenseSoundCue.ShieldAndDamage], driver.Cues);
+
+        var next = FreshPartialBlock("next");
+        sound.PlayCommitted(sound.BeginSubmission(next.SubmissionId), next);
+        Assert.Equal(2, driver.Cues.Count);
+        Assert.Equal(1, driver.PeakActive);
+        Assert.Equal(1, clock.Pending);
+        clock.Advance(750);
+        Assert.Equal(0, driver.Active);
+        Assert.Equal(0, clock.Pending);
+    }
+
+    [Fact]
+    public async Task InterruptionAndBackendFailureNeverReplayOrChangeAnAcceptedAnswer()
+    {
+        var driver = new RecordingSoundDriver();
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, SoundDriver: driver));
+        await f.StartAsync();
+        await f.SubmitAsync(correct: true);
+        driver.Interrupt();
+        Assert.Equal(0, driver.Active);
+        Assert.Single(driver.Cues);
+
+        driver.Unavailable = true;
+        await f.SubmitAsync(correct: true);
+        Assert.Equal(2, f.Learner.Attempts.Count);
+        Assert.Equal(1, (await f.Store.GetRunStateAsync()).OpponentIndex);
+        Assert.Equal("defeat", EffectKind(await f.RenderedHtmlAsync()));
+        Assert.True(f.Session.IsTimingActive);
+        driver.Unavailable = false;
+        Assert.Single(driver.Cues);
+    }
+
+    [Theory]
+    [InlineData(CyberDefenseSoundCue.Hit, 94)]
+    [InlineData(CyberDefenseSoundCue.CriticalHit, 143)]
+    [InlineData(CyberDefenseSoundCue.Damage, 138)]
+    [InlineData(CyberDefenseSoundCue.Shield, 128)]
+    [InlineData(CyberDefenseSoundCue.ShieldAndDamage, 246)]
+    [InlineData(CyberDefenseSoundCue.EnemyDefeat, 222)]
+    [InlineData(CyberDefenseSoundCue.BossDefeat, 320)]
+    public void SyntheticClipsHaveBoundedLevelAndZeroEndpoints(CyberDefenseSoundCue cue, int milliseconds)
+    {
+        short[] samples = CyberDefenseSoundClip.Synthesize(cue);
+        Assert.Equal(milliseconds * 24, samples.Length);
+        Assert.Equal(0, samples[0]);
+        Assert.Equal(0, samples[^1]);
+        Assert.InRange(samples.Max(sample => Math.Abs((int)sample)), 1_000, 12_500);
+    }
+
+    private static CyberDefenseConsumptionResult FreshPartialBlock(string id)
+    {
+        var transition = new CyberDefenseCombatTransitionResult(false, 0, 0, 0, 5, 2, 0, 0, 0,
+            false, false, false, CyberDefenseRunState.InitialRun(), isShieldAbsorbed: true, absorbedEnemyDamage: 3);
+        return CyberDefenseConsumptionResult.Success(CyberDefenseReceiptRecord.CreateApplied(id,
+            "1+1", false, true, 1_000, 0, DateTimeOffset.UnixEpoch, transition));
+    }
+
+    private sealed class RecordingSoundDriver : ICyberDefenseSoundDriver
+    {
+        public List<CyberDefenseSoundCue> Cues { get; } = [];
+        public int Active { get; private set; }
+        public int PeakActive { get; private set; }
+        public bool Unavailable { get; set; }
+        private Lease? _current;
+
+        public IDisposable Start(CyberDefenseSoundCue cue)
+        {
+            if (Unavailable) throw new InvalidOperationException("Synthetic playback failure");
+            Cues.Add(cue);
+            Active++;
+            PeakActive = Math.Max(PeakActive, Active);
+            return _current = new Lease(this);
+        }
+
+        public void Interrupt() => _current?.Dispose();
+
+        private sealed class Lease(RecordingSoundDriver owner) : IDisposable
+        {
+            private int _closed;
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _closed, 1) == 0) owner.Active--;
+            }
+        }
+    }
+
+    [Fact]
     public async Task FreshNonlethalHit_ReactsOnceWithoutHoldingTheNextQuestion()
     {
         await using var f = await CreateFixtureAsync(new(PlayerLevel: 5));
@@ -38,13 +237,15 @@ public sealed class Issue143CombatEffectTests : IDisposable
     [Fact]
     public async Task NormalDefeat_ShowsTheDefeatedArtSeparatelyFromTheNextOpponent()
     {
-        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5));
+        var driver = new RecordingSoundDriver();
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, SoundDriver: driver));
         await f.StartAsync();
         int hits = (await f.Store.GetRunStateAsync()).CurrentOpponent.CurrentHp;
         for (int i = 0; i < hits; i++) await f.SubmitAsync(correct: true);
 
         var html = await f.RenderedHtmlAsync();
         Assert.Equal("defeat", EffectKind(html));
+        Assert.Equal(CyberDefenseSoundCue.EnemyDefeat, driver.Cues[^1]);
         Assert.Matches("<img[^>]*src=\"images/cyber-defense/glitch-drone.svg\"[^>]*class=\"[^\"]*combat-vfx-defeated-art", html);
         Assert.Matches("<img[^>]*src=\"images/cyber-defense/data-leech.svg\"[^>]*class=\"scene-opponent-image[^\"]*\"", html);
         Assert.DoesNotContain("opponent-hit-recoil", html);
@@ -55,7 +256,8 @@ public sealed class Issue143CombatEffectTests : IDisposable
     [Fact]
     public async Task WrongAnswerWithoutAbsorption_ShowsDamageAndNoShield()
     {
-        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5));
+        var driver = new RecordingSoundDriver();
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, SoundDriver: driver));
         await f.StartAsync();
         var before = await f.Store.GetRunStateAsync();
         await f.SubmitAsync(correct: false);
@@ -64,6 +266,7 @@ public sealed class Issue143CombatEffectTests : IDisposable
         int damage = before.PlayerCurrentHp - (await f.Store.GetRunStateAsync()).PlayerCurrentHp;
         Assert.True(damage > 0);
         Assert.Equal("damage", EffectKind(html));
+        Assert.Equal([CyberDefenseSoundCue.Damage], driver.Cues);
         Assert.Contains($"-{damage} HP", html);
         Assert.DoesNotContain("combat-vfx-shield", html);
         Assert.Contains("feedback-incorrect", html);
@@ -72,13 +275,15 @@ public sealed class Issue143CombatEffectTests : IDisposable
     [Fact]
     public async Task ActualFirewallAbsorption_ShowsTheShieldWithoutAnHpLoss()
     {
-        await using var f = await CreateFixtureAsync(new(PlayerLevel: 20, SeedCombat: SeedShieldAsync));
+        var driver = new RecordingSoundDriver();
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 20, SeedCombat: SeedShieldAsync, SoundDriver: driver));
         await f.StartAsync();
         int hp = (await f.Store.GetRunStateAsync()).PlayerCurrentHp;
         await f.SubmitAsync(correct: false);
 
         var html = await f.RenderedHtmlAsync();
         Assert.Equal("shield", EffectKind(html));
+        Assert.Equal([CyberDefenseSoundCue.Shield], driver.Cues);
         Assert.Contains("combat-vfx-shield-icon", html);
         Assert.Contains("BLOCKED", html);
         Assert.DoesNotContain("combat-vfx-loss", html);
@@ -88,7 +293,8 @@ public sealed class Issue143CombatEffectTests : IDisposable
     [Fact]
     public async Task CriticalReceipt_UsesASeparateBurstAndItsActuallyAppliedDamage()
     {
-        await using var f = await CreateFixtureAsync(new(PlayerLevel: 20, SeedCombat: SeedCriticalAsync));
+        var driver = new RecordingSoundDriver();
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 20, SeedCombat: SeedCriticalAsync, SoundDriver: driver));
         await f.StartAsync();
         int before = (await f.Store.GetRunStateAsync()).CurrentOpponent.CurrentHp;
         await f.SubmitAsync(correct: true);
@@ -97,6 +303,7 @@ public sealed class Issue143CombatEffectTests : IDisposable
         int appliedDamage = before - (await f.Store.GetRunStateAsync()).CurrentOpponent.CurrentHp;
         Assert.True(appliedDamage > 1);
         Assert.Equal("critical", EffectKind(html));
+        Assert.Equal([CyberDefenseSoundCue.CriticalHit], driver.Cues);
         Assert.Contains("combat-vfx-energy-core", html);
         Assert.Contains("opponent-crit-recoil", html);
         Assert.Contains($"-{appliedDamage} HP", html);
@@ -175,7 +382,8 @@ public sealed class Issue143CombatEffectTests : IDisposable
     [Fact]
     public async Task FreshBossRecap_ShowsTheBossAndImmediateContinue_AndRecoveryDoesNotReplayTheEffect()
     {
-        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, PendingBossVictory: true));
+        var driver = new RecordingSoundDriver();
+        await using var f = await CreateFixtureAsync(new(PlayerLevel: 5, PendingBossVictory: true, SoundDriver: driver));
         await f.StartAsync();
         var submission = f.SubmitAsync(correct: true);
         try
@@ -183,6 +391,7 @@ public sealed class Issue143CombatEffectTests : IDisposable
             await WaitForRecap(f);
             var html = await f.RenderedHtmlAsync();
             Assert.Equal("boss-defeat", EffectKind(html));
+            Assert.Equal([CyberDefenseSoundCue.BossDefeat], driver.Cues);
             Assert.Matches("<img[^>]*src=\"images/cyber-defense/nexus-overlord.svg\"[^>]*class=\"[^\"]*combat-vfx-defeated-art", html);
             Assert.Contains("Boss defeated!", html);
             Assert.True(f.Ceremony.CanContinue);
@@ -193,6 +402,7 @@ public sealed class Issue143CombatEffectTests : IDisposable
             await f.Dispatch(() => f.Session.SetAppForeground(true));
             await WaitForRecap(f);
             Assert.DoesNotContain("data-combat-effect=", await f.RenderedHtmlAsync());
+            Assert.Equal([CyberDefenseSoundCue.BossDefeat], driver.Cues);
             Assert.True(f.Ceremony.CanContinue);
             await f.InvokeAsync("HandleCeremonyContinue", f.Ceremony.PresentationId);
             Assert.Single(f.Learner.Attempts);
