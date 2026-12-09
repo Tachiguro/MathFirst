@@ -931,10 +931,11 @@ namespace MathFirst.Core.Tests.CyberDefense
             Assert.Equal(ledger, await fixture.TakeLedger());
         }
 
-        // Issue #136: the owner reported a repeated "Sector complete" presentation. Since Issue #138 one sector completion
-        // presents one boss result card ("Boss defeated!" and a single completion heading together), through Continue, a
-        // Home remount, a later background/foreground cycle and further answers. (Re-presentation after a cancelled,
-        // unacknowledged card is the separate Issue #121 recovery contract covered above.)
+        // Issue #136 / #152: the owner reported a repeated "Sector complete" presentation and overlapping boss-defeat VFX.
+        // Since Issue #152, one sector completion plays the boss-defeat effect visibly on the combat surface first, removes
+        // the transient effect when its bounded lifetime finishes, and then presents ONE persistent boss result card
+        // ("Boss defeated!" and a single completion heading together with immediate Continue), remaining stable across
+        // revalidation ticks, Continue, a Home remount, a background/foreground cycle and further answers.
         [Theory(Timeout = 10000)]
         [InlineData(false)]
         [InlineData(true)]
@@ -949,34 +950,44 @@ namespace MathFirst.Core.Tests.CyberDefense
 
             var shown = fixture.WhenStage(CyberDefensePresentationStage.Recap);
             var submission = fixture.Submit();
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (!(await fixture.Html()).Contains("data-combat-effect=\"boss-defeat\"", StringComparison.Ordinal))
+            {
+                if (DateTime.UtcNow > deadline) throw new TimeoutException("Expected boss-defeat effect on combat surface.");
+                await Task.Delay(5);
+            }
+
+            // Phase 2 steps 1-2: boss-defeat plays on the combat surface before any ceremony overlay opens.
+            await fixture.Dispatch(() => visualClock.Advance(819));
+            await fixture.Render();
+            var duringEffect = await fixture.Html();
+            Assert.Contains("cyber-defense-hud", duringEffect);
+            Assert.Contains("data-combat-effect=\"boss-defeat\"", duringEffect);
+            Assert.Equal(0, Count(duringEffect, "class=\"combat-ceremony-overlay\""));
+            Assert.Equal(0, Count(duringEffect, "role=\"dialog\""));
+            Assert.Equal(CyberDefensePresentationStage.None, fixture.Sequence.Stage);
+            Assert.False(shown.IsCompleted);
+
+            // Phase 2 steps 3-5: completing the 820 ms effect removes it and presents one persistent boss result card.
+            await fixture.Dispatch(() => visualClock.Advance(1));
             await Task.WhenAny(shown, submission);
             await fixture.Render();
             var card = await fixture.Html();
-            Assert.Contains("data-combat-effect=\"boss-defeat\"", card);
+            Assert.DoesNotContain("data-combat-effect=", card);
             Assert.Equal(1, Count(card, "class=\"combat-ceremony-overlay\""));
             Assert.Equal(1, Count(card, "role=\"dialog\""));
             Assert.Equal(1, Count(card, ">Boss defeated!<"));
             Assert.Equal(1, Count(card, "Sector 1 complete"));
             Assert.Equal(1, Count(card, "ceremony-continue"));
+            Assert.Equal(CyberDefensePresentationStage.Recap, fixture.Sequence.Stage);
+            Assert.True(fixture.Sequence.CanContinue);
+            Assert.Equal(revision, fixture.Session.FactInstanceRevision);
 
-            // Revalidation ticks leave the entire card stable while the effect is still active.
+            // Revalidation ticks leave the single persistent card stable without replaying effects or auto-advancing.
             (await fixture.NextDelay()).TrySetResult();
             await fixture.NextDelay();
-            const int bossEffectExpiryMs = 820 + 100;
-            await fixture.Dispatch(() => visualClock.Advance(bossEffectExpiryMs - 1));
             await fixture.Render();
             Assert.Equal(card, await fixture.Html());
-
-            // The effect expires independently of the recap and its Continue gate.
-            await fixture.Dispatch(() => visualClock.Advance(1));
-            await fixture.Render();
-            var expiredCard = await fixture.Html();
-            Assert.DoesNotContain("data-combat-effect=", expiredCard);
-            Assert.Equal(1, Count(expiredCard, "class=\"combat-ceremony-overlay\""));
-            Assert.Equal(1, Count(expiredCard, "role=\"dialog\""));
-            Assert.Equal(1, Count(expiredCard, ">Boss defeated!<"));
-            Assert.Equal(1, Count(expiredCard, "Sector 1 complete"));
-            Assert.Equal(1, Count(expiredCard, "ceremony-continue"));
             Assert.Equal(CyberDefensePresentationStage.Recap, fixture.Sequence.Stage);
             Assert.True(fixture.Sequence.CanContinue);
             Assert.Equal(revision, fixture.Session.FactInstanceRevision);
@@ -1185,7 +1196,7 @@ namespace MathFirst.Core.Tests.CyberDefense
                     shownStage = Sequence.Stage;
                 };
                 _services = new ServiceCollection().AddLogging()
-                    .AddSingleton(visualClock ?? TimeProvider.System)
+                    .AddSingleton(visualClock ?? new ImmediateVisualClock())
                     .AddSingleton(Session).AddSingleton(Sequence).AddSingleton<IGameplayStore>(_faults.Proxy)
                     .AddSingleton<ICyberDefenseCombatCoordinator>(_coordinator)
                     .AddSingleton<ILocalizationService>(new LocalizationService())
@@ -1393,6 +1404,31 @@ namespace MathFirst.Core.Tests.CyberDefense
                 builder.OpenComponent<global::MathFirst.Core.Tests.Home>(0);
                 builder.AddComponentReferenceCapture(1, home => Capture((global::MathFirst.Core.Tests.Home)home));
                 builder.CloseComponent();
+            }
+        }
+
+        /// <summary>
+        /// Issue #152: sequenced combat effects are awaited before the recap or feedback opens. Tests that do not
+        /// exercise the visual lifetime complete every visual timer immediately on the thread pool, so no test in this
+        /// suite depends on wall-clock effect durations.
+        /// </summary>
+        private sealed class ImmediateVisualClock : TimeProvider
+        {
+            public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+            {
+                var timer = new ImmediateTimer();
+                if (dueTime != global::System.Threading.Timeout.InfiniteTimeSpan)
+                    ThreadPool.QueueUserWorkItem(_ => { if (!timer.IsDisposed) callback(state); });
+                return timer;
+            }
+
+            private sealed class ImmediateTimer : ITimer
+            {
+                private int _disposed;
+                public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+                public bool Change(TimeSpan dueTime, TimeSpan period) => false;
+                public void Dispose() => Interlocked.Exchange(ref _disposed, 1);
+                public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
             }
         }
 

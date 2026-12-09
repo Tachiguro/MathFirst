@@ -1074,7 +1074,9 @@ public sealed class Issue125GameMenuTests : IDisposable
         Func<SqliteGameplayStore, Task>? SeedCombat = null,
         TimeProvider? CombatEffectClock = null,
         ICyberDefenseSoundDriver? SoundDriver = null,
-        bool FailCombatTransaction = false);
+        bool FailCombatTransaction = false,
+        Func<TimeSpan, CancellationToken, Task>? CeremonyDelay = null,
+        Func<IGameplayStore, IGameplayStore>? WrapGameplayStore = null);
 
     internal sealed class MenuFixture : IAsyncDisposable
     {
@@ -1159,11 +1161,15 @@ public sealed class Issue125GameMenuTests : IDisposable
                 faults.FailCombatTransaction = true;
                 combatStore = faults.Proxy;
             }
+            if (options.WrapGameplayStore is { } wrapGameplayStore)
+            {
+                combatStore = wrapGameplayStore(combatStore);
+            }
             var coordinator = new CyberDefenseCombatCoordinator(combatStore, new CyberDefenseSubmissionConsumer(combatStore, learner));
-            var ceremony = new CyberDefensePresentationSequence(async (_, ct) =>
+            var ceremony = new CyberDefensePresentationSequence(options.CeremonyDelay ?? (async (_, ct) =>
             {
                 try { await Task.Delay(10, ct); } catch (OperationCanceledException) { }
-            });
+            }));
             var localizer = new LocalizationService();
             localizer.ApplyLanguagePreference(options.Language);
             var back = new AppBackNavigationCoordinator();
@@ -1174,7 +1180,7 @@ public sealed class Issue125GameMenuTests : IDisposable
                 .AddSingleton<TimeProvider>(options.CombatEffectClock ?? TimeProvider.System)
                 .AddSingleton(session)
                 .AddSingleton(ceremony)
-                .AddSingleton<IGameplayStore>(store)
+                .AddSingleton<IGameplayStore>(combatStore)
                 .AddSingleton<ICyberDefenseCombatCoordinator>(coordinator)
                 .AddSingleton<ILocalizationService>(localizer)
                 .AddSingleton<IPreferenceStore>(preferences)
@@ -1431,6 +1437,7 @@ public sealed class Issue125GameMenuTests : IDisposable
 
         public int CommitCalls { get; private set; }
         public bool FailCommit { get; set; }
+        public Func<CancellationToken, Task>? BeforeCommitAsync { get; set; }
         public IReadOnlyList<AttemptRecord> Attempts => _snapshot.RecentAttempts;
         public string StoragePath => "synthetic://issue125-learner";
         public Task InitializeAsync(CancellationToken ct = default) => Task.CompletedTask;
@@ -1445,15 +1452,19 @@ public sealed class Issue125GameMenuTests : IDisposable
             Task.FromResult<IReadOnlyDictionary<string, ItemLearningState>>(factIds
                 .Where(_snapshot.ItemStates.ContainsKey)
                 .ToDictionary(id => id, id => _snapshot.ItemStates[id], StringComparer.Ordinal));
-        public Task<PersistenceResult> CommitSubmissionAsync(SubmissionChangeSet change, CancellationToken ct = default)
+        public async Task<PersistenceResult> CommitSubmissionAsync(SubmissionChangeSet change, CancellationToken ct = default)
         {
+            if (BeforeCommitAsync is { } beforeCommit)
+            {
+                await beforeCommit(ct);
+            }
             CommitCalls++;
-            if (FailCommit) return Task.FromResult(PersistenceResult.Unavailable("Synthetic failure"));
+            if (FailCommit) return PersistenceResult.Unavailable("Synthetic failure");
             var items = _snapshot.ItemStates.ToDictionary(p => p.Key, p => p.Value);
             items[change.UpdatedItemState.FactId] = change.UpdatedItemState;
             _snapshot = new LearnerSnapshot(change.UpdatedProgression, items, _snapshot.RecentAttempts.Append(change.Attempt).ToArray(), change.ExpectedRevision + 1, LearnerProgression.DefaultSchemaVersion);
             _snapshot.Progression.StoreRevision = _snapshot.Revision;
-            return Task.FromResult(PersistenceResult.Success(_snapshot.Revision));
+            return PersistenceResult.Success(_snapshot.Revision);
         }
         public Task<CommittedLearnerAttemptEvidence?> GetCommittedAttemptEvidenceAsync(string id, CancellationToken ct = default)
         {

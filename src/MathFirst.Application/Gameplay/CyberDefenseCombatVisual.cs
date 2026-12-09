@@ -1,5 +1,6 @@
 namespace MathFirst.Application.Gameplay;
 
+using System;
 using MathFirst.Application.Persistence;
 using MathFirst.Application.Practice;
 using MathFirst.Domain.CyberDefense;
@@ -18,9 +19,18 @@ public sealed record CyberDefenseCombatVisual(
     int PlayerDamage,
     bool IsBossDefeat,
     string? DefeatedAssetPath,
-    string? DefeatedScaleClass)
+    string? DefeatedScaleClass,
+    CyberDefenseTerminalRunSnapshot? TerminalSnapshot = null)
 {
     public bool IsDefeat => DefeatedAssetPath is not null;
+
+    public bool IsGameOver => TerminalSnapshot is not null;
+
+    /// <summary>
+    /// Issue #152: boss-defeat and incoming defense/damage visuals complete visibly on the combat surface
+    /// before any persistent recap, terminal restart, or educational feedback overlay covers the scene.
+    /// </summary>
+    public bool RequiresSequentialCompletion => IsBossDefeat || IsIncorrect;
 
     public string Kind => (IsBossDefeat, IsDefeat, AttackFeedback, AbsorbedDamage > 0, PlayerDamage > 0) switch
     {
@@ -52,15 +62,149 @@ public sealed record CyberDefenseCombatVisual(
         _ => 0
     };
 
-    public bool FitsScene(CyberDefenseHudViewModel model) =>
-        TargetSector == model.SectorNumber && TargetOpponentIndex + (IsDefeat ? 1 : 0) == model.OpponentIndex;
+    public bool FitsScene(CyberDefenseHudViewModel model)
+    {
+        if (TerminalSnapshot is not null)
+        {
+            return model.SectorNumber == 1 && model.OpponentIndex == 0;
+        }
+
+        if (IsBossDefeat)
+        {
+            return TargetSector + 1 == model.SectorNumber && model.OpponentIndex == 0;
+        }
+
+        return TargetSector == model.SectorNumber && TargetOpponentIndex + (IsDefeat ? 1 : 0) == model.OpponentIndex;
+    }
+
+    /// <summary>
+    /// Projects the truthful combat-surface HUD frame while a sequenced boss-defeat or terminal-defeat visual is active,
+    /// before the next sector's first wave or the rebooted Sector 1 replaces the scene behind the persistent summary card.
+    /// </summary>
+    public CyberDefenseHudViewModel ProjectSceneModel(CyberDefenseHudViewModel authoritativeModel)
+    {
+        ArgumentNullException.ThrowIfNull(authoritativeModel);
+        if (!FitsScene(authoritativeModel))
+        {
+            return authoritativeModel;
+        }
+
+        if (IsBossDefeat)
+        {
+            int normalCount = CyberDefenseScalingPolicy.GetNormalOpponentCount(TargetSector);
+            int totalCount = CyberDefenseScalingPolicy.GetTotalOpponentCount(TargetSector);
+            int bossMaxHp = CyberDefenseScalingPolicy.GetOpponentMaxHp(TargetSector, TargetOpponentIndex);
+            var (nameKey, descKey, assetPath) = CyberDefenseHudViewModel.GetOpponentProfile(TargetOpponentIndex, isBoss: true);
+            string scaleClass = DefeatedScaleClass ?? CyberDefenseOpponentScalePolicy.GetScaleClass(
+                TargetSector, TargetOpponentIndex, normalCount, isSectorBoss: true, isBoss: true);
+
+            return new CyberDefenseHudViewModel(
+                sectorNumber: TargetSector,
+                opponentIndex: TargetOpponentIndex,
+                normalOpponentCount: normalCount,
+                totalOpponentCount: totalCount,
+                opponentKind: OpponentKind.Boss,
+                isBoss: true,
+                isSectorBoss: true,
+                opponentCurrentHp: 0,
+                opponentMaxHp: bossMaxHp,
+                opponentHpPercentage: 0,
+                playerCurrentHp: authoritativeModel.PlayerCurrentHp,
+                playerMaxHp: authoritativeModel.PlayerMaxHp,
+                playerHpPercentage: authoritativeModel.PlayerHpPercentage,
+                opponentNameKey: nameKey,
+                opponentDescKey: descKey,
+                opponentAssetPath: assetPath,
+                opponentScaleClass: scaleClass,
+                lastFeedback: AttackFeedback,
+                lastAppliedOpponentDamage: OpponentDamage,
+                lastAppliedPlayerDamage: authoritativeModel.LastAppliedPlayerDamage,
+                lastAppliedHealing: authoritativeModel.LastAppliedHealing,
+                isOpponentDefeated: true,
+                isGameOver: false,
+                feedbackRevision: authoritativeModel.FeedbackRevision,
+                terminalSnapshot: null,
+                shieldCapacity: authoritativeModel.ShieldCapacity,
+                activeShields: authoritativeModel.ActiveShields,
+                shieldRechargeUnits: authoritativeModel.ShieldRechargeUnits);
+        }
+
+        if (TerminalSnapshot is { } terminal)
+        {
+            int normalCount = CyberDefenseScalingPolicy.GetNormalOpponentCount(terminal.Sector);
+            int totalCount = CyberDefenseScalingPolicy.GetTotalOpponentCount(terminal.Sector);
+            bool isBoss = terminal.Kind == OpponentKind.Boss;
+            int opponentHpPct = terminal.OpponentMaxHp > 0
+                ? (int)Math.Round((double)Math.Clamp(terminal.OpponentCurrentHp, 0, terminal.OpponentMaxHp) / terminal.OpponentMaxHp * 100)
+                : 0;
+            var (nameKey, descKey, assetPath) = CyberDefenseHudViewModel.GetOpponentProfile(terminal.OpponentIndex, isBoss);
+            string scaleClass = CyberDefenseOpponentScalePolicy.GetScaleClass(
+                terminal.Sector, terminal.OpponentIndex, normalCount, isSectorBoss: isBoss, isBoss: isBoss);
+
+            return new CyberDefenseHudViewModel(
+                sectorNumber: terminal.Sector,
+                opponentIndex: terminal.OpponentIndex,
+                normalOpponentCount: normalCount,
+                totalOpponentCount: totalCount,
+                opponentKind: terminal.Kind,
+                isBoss: isBoss,
+                isSectorBoss: isBoss,
+                opponentCurrentHp: terminal.OpponentCurrentHp,
+                opponentMaxHp: terminal.OpponentMaxHp,
+                opponentHpPercentage: opponentHpPct,
+                playerCurrentHp: 0,
+                playerMaxHp: authoritativeModel.PlayerMaxHp,
+                playerHpPercentage: 0,
+                opponentNameKey: nameKey,
+                opponentDescKey: descKey,
+                opponentAssetPath: assetPath,
+                opponentScaleClass: scaleClass,
+                lastFeedback: CyberDefenseFeedbackKind.None,
+                lastAppliedOpponentDamage: 0,
+                lastAppliedPlayerDamage: PlayerDamage,
+                lastAppliedHealing: 0,
+                isOpponentDefeated: false,
+                isGameOver: true,
+                feedbackRevision: authoritativeModel.FeedbackRevision,
+                terminalSnapshot: terminal,
+                shieldCapacity: authoritativeModel.ShieldCapacity,
+                activeShields: 0,
+                shieldRechargeUnits: 0);
+        }
+
+        return authoritativeModel;
+    }
 
     public static CyberDefenseCombatVisual? FromConsumption(CyberDefenseConsumptionResult? result, long revision)
     {
         if (result is not { Status: CyberDefenseConsumptionStatus.Success, Receipt: { ReceiptKind: CyberDefenseReceiptKind.Applied } receipt } ||
-            receipt.TransitionResult is not { IsGameOver: false } transition)
+            receipt.TransitionResult is not { } transition)
         {
             return null;
+        }
+
+        if (transition.IsGameOver)
+        {
+            if (transition.TerminalSnapshot is not { } terminal)
+            {
+                return null;
+            }
+
+            return new(
+                receipt.SubmissionId,
+                receipt.ResetEpoch,
+                revision,
+                terminal.Sector,
+                terminal.OpponentIndex,
+                CyberDefenseFeedbackKind.None,
+                OpponentDamage: 0,
+                IsIncorrect: true,
+                AbsorbedDamage: transition.AbsorbedEnemyDamage,
+                PlayerDamage: transition.AppliedPlayerDamage,
+                IsBossDefeat: false,
+                DefeatedAssetPath: null,
+                DefeatedScaleClass: null,
+                TerminalSnapshot: terminal);
         }
 
         var attack = CyberDefenseFeedbackKind.None;

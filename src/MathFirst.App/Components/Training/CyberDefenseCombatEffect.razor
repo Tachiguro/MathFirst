@@ -25,7 +25,7 @@
         }
         @if (Effect.PlayerDamage > 0)
         {
-            <span class="combat-vfx-loss" aria-hidden="true">-@Effect.PlayerDamage HP</span>
+            <span class="damage-number incoming-damage combat-vfx-loss" data-damage-kind="incoming" aria-hidden="true">-@Effect.PlayerDamage</span>
         }
     }
     else
@@ -44,10 +44,6 @@
             int angle = index * 360 / Effect.ParticleCount + 12;
             <span class="combat-vfx-spark" style="--spark-angle: @(angle)deg"></span>
         }
-        @if (Effect.IsDefeat && !Effect.IsBossDefeat)
-        {
-            <span class="combat-vfx-defeat-damage">-@Effect.OpponentDamage HP</span>
-        }
     }
 </div>
 
@@ -59,6 +55,6 @@
         (true, true) => $"{Localizer["CyberDefense_Feedback_Blocked"]}: {Effect.AbsorbedDamage} HP. -{Effect.PlayerDamage} HP",
         (true, false) => $"{Localizer["CyberDefense_Feedback_Blocked"]}: {Effect.AbsorbedDamage} HP",
         (false, true) => $"-{Effect.PlayerDamage} HP",
-        _ => null
+        _ => Localizer["Training_IncorrectTitle"]
     };
 }

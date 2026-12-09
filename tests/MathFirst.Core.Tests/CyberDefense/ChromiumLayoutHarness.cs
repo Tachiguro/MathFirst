@@ -10,6 +10,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -23,6 +24,7 @@ using System.Threading.Tasks;
 internal static class ChromiumLayoutHarness
 {
     public const string BrowserPathVariable = "MATHFIRST_CHROMIUM_PATH";
+    private static readonly SemaphoreSlim BrowserGate = new(2, 2);
 
     public sealed record ScopedStyle(string ScopeAttribute, string RootSelector, string Css);
 
@@ -136,26 +138,39 @@ internal static class ChromiumLayoutHarness
         }
         startInfo.ArgumentList.Add(new Uri(pagePath).AbsoluteUri);
 
-        using var process = Process.Start(startInfo)!;
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(TimeSpan.FromSeconds(150)))
+        await BrowserGate.WaitAsync();
+        try
         {
-            process.Kill(entireProcessTree: true);
-            Assert.Fail("Chromium layout harness timed out.");
+            using var process = Process.Start(startInfo)!;
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(150));
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+            {
+                process.Kill(entireProcessTree: true);
+                Assert.Fail("Chromium layout harness timed out.");
+            }
+
+            var output = await stdout;
+            var match = Regex.Match(output, @"<pre id=""mf-harness-result"">([\s\S]*?)</pre>");
+            Assert.True(match.Success && match.Groups[1].Value.Length > 0,
+                $"Chromium harness produced no result (exit {process.ExitCode}). stderr: {Truncate(await stderr, 2000)}");
+
+            using var document = JsonDocument.Parse(WebUtility.HtmlDecode(match.Groups[1].Value));
+            var root = document.RootElement.Clone();
+            Assert.True(root.GetProperty("done").GetBoolean(), "Chromium harness did not finish: " + root.GetProperty("error").GetString());
+            var results = root.GetProperty("results").EnumerateArray().ToArray();
+            Assert.Equal(scenarios.Count, results.Length);
+            return results;
         }
-
-        var output = await stdout;
-        var match = Regex.Match(output, @"<pre id=""mf-harness-result"">([\s\S]*?)</pre>");
-        Assert.True(match.Success && match.Groups[1].Value.Length > 0,
-            $"Chromium harness produced no result (exit {process.ExitCode}). stderr: {Truncate(await stderr, 2000)}");
-
-        using var document = JsonDocument.Parse(WebUtility.HtmlDecode(match.Groups[1].Value));
-        var root = document.RootElement.Clone();
-        Assert.True(root.GetProperty("done").GetBoolean(), "Chromium harness did not finish: " + root.GetProperty("error").GetString());
-        var results = root.GetProperty("results").EnumerateArray().ToArray();
-        Assert.Equal(scenarios.Count, results.Length);
-        return results;
+        finally
+        {
+            BrowserGate.Release();
+        }
     }
 
     private static string Truncate(string value, int length) => value.Length <= length ? value : value[..length];
@@ -831,6 +846,74 @@ internal static class ChromiumLayoutHarness
             return result;
         }
 
+        function combatSequenceProbe(d, w) {
+            const q = s => d.querySelector(s);
+            const hud = q('.cyber-defense-hud');
+            const effect = q('.combat-vfx');
+            const ceremony = q('.combat-ceremony-overlay');
+            const feedback = q('.feedback-dialog');
+            const checkin = q('.checkin-dialog');
+            const damageNodes = [...d.querySelectorAll('.damage-number, .battle-feedback-badge, .combat-vfx-defeat-damage, .combat-vfx-loss')];
+            const badges = [...d.querySelectorAll('.battle-feedback-badge, .feedback-badge-group, .badge-hit, .badge-crit')];
+            const overlap = (a, b) => !!a && !!b && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+            const protectedRegions = {
+                expression: rectOf(q('.expression-row')),
+                input: rectOf(q('.answer-input')),
+                keypad: rectOf(q('.numeric-keypad')),
+                playerHp: rectOf(q('.player-hp-cluster')),
+                enemyHp: rectOf(q('.enemy-hp-cluster'))
+            };
+            const damageDetails = damageNodes.map(el => {
+                const cs = w.getComputedStyle(el);
+                const r = rectOf(el);
+                const regionOverlaps = Object.entries(protectedRegions)
+                    .filter(([, pr]) => overlap(r, pr))
+                    .map(([name]) => name);
+                return {
+                    cls: el.className + '',
+                    text: (el.textContent || '').trim(),
+                    ariaLabel: el.getAttribute('aria-label') || el.closest('[aria-label]')?.getAttribute('aria-label') || null,
+                    backgroundColor: cs.backgroundColor,
+                    borderTopWidth: parseFloat(cs.borderTopWidth) || 0,
+                    borderRightWidth: parseFloat(cs.borderRightWidth) || 0,
+                    borderBottomWidth: parseFloat(cs.borderBottomWidth) || 0,
+                    borderLeftWidth: parseFloat(cs.borderLeftWidth) || 0,
+                    fontWeight: cs.fontWeight,
+                    fontSizePx: parseFloat(cs.fontSize) || 0,
+                    color: cs.color,
+                    textShadow: cs.textShadow,
+                    animationName: cs.animationName,
+                    rect: r,
+                    overlaps: regionOverlaps
+                };
+            });
+            const reachable = el => {
+                if (!el) return false;
+                el.scrollIntoView({ block: 'center', inline: 'nearest' });
+                const ok = visibleFraction(w, el) >= 0.99 && hits(d, el);
+                for (const s of [d.scrollingElement, ...d.body.querySelectorAll('*')]) { if (s && s.scrollTop) s.scrollTop = 0; }
+                return ok;
+            };
+            return {
+                hudPresent: !!hud,
+                effectPresent: !!effect,
+                effectKind: effect ? effect.dataset.combatEffect : null,
+                effectInsideHud: !!(effect && hud && hud.contains(effect)),
+                effectInsideCeremony: !!(effect && ceremony && ceremony.contains(effect)),
+                effectInsideFeedback: !!(effect && feedback && feedback.contains(effect)),
+                ceremonyPresent: !!ceremony,
+                ceremonyContinuePresent: !!q('.ceremony-continue'),
+                ceremonyContinueHit: reachable(q('.ceremony-continue')),
+                feedbackPresent: !!feedback,
+                feedbackContinueHit: reachable(q('.feedback-dialog .practice-overlay-action')),
+                checkinPresent: !!checkin,
+                badgeElementCount: badges.length,
+                damageNodes: damageDetails,
+                noHorizontalOverflow: d.documentElement.scrollWidth <= w.innerWidth + 1 && d.body.scrollWidth <= w.innerWidth + 1,
+                practiceInert: !!q('.practice-layout[inert]') || !!q('main.training-card[inert]')
+            };
+        }
+
         (async () => {
             try {
                 for (const scenario of MF_PAYLOAD.scenarios) {
@@ -844,6 +927,7 @@ internal static class ChromiumLayoutHarness
                         : scenario.probe === 'presentation' ? presentationProbe(d, w) : scenario.probe === 'combat' ? combatProbe(d, w)
                         : scenario.probe === 'radar' ? radarProbe(d, w) : scenario.probe === 'status' ? statusProbe(d, w)
                         : scenario.probe === 'combat-vfx' ? await combatEffectProbe(d, w)
+                        : scenario.probe === 'combat-sequence' ? combatSequenceProbe(d, w)
                         : scenario.probe === 'tutorial' ? tutorialProbe(d, w) : terminalProbe(d, w);
                     state.results.push({
                         id: scenario.id,

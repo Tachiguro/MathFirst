@@ -16,14 +16,15 @@ public sealed class CyberDefenseCeremonyRenderingTests
     private static readonly CyberDefenseSectorRecap Valid = new("boss", 0, 1, 24, 22, 24000, 178, 1);
 
     private static async Task<string> RenderAsync(LocalizationService localizer, CyberDefensePresentationStage stage,
-        CyberDefenseSectorRecap? recap = null, bool canContinue = false, long presentationId = 7)
+        CyberDefenseSectorRecap? recap = null, bool canContinue = false, long presentationId = 7,
+        CyberDefenseTerminalSummary? terminalSummary = null)
     {
         await using var services = new ServiceCollection().AddLogging().AddSingleton<ILocalizationService>(localizer).BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () => WebUtility.HtmlDecode((await renderer.RenderComponentAsync<global::MathFirst.Core.Tests.CyberDefenseCeremony>(
             ParameterView.FromDictionary(new Dictionary<string, object?>
             {
-                ["Stage"] = stage, ["Recap"] = recap, ["CompletedSector"] = 1,
+                ["Stage"] = stage, ["Recap"] = recap, ["TerminalSummary"] = terminalSummary, ["CompletedSector"] = 1,
                 ["CanContinue"] = canContinue, ["PresentationId"] = presentationId
             }))).ToHtmlString()));
     }
@@ -125,6 +126,71 @@ public sealed class CyberDefenseCeremonyRenderingTests
         Assert.Matches($"<h3[^>]*id=\"{labelledBy[1]}\"", html);
         Assert.Matches("class=\"ceremony-actions\"[^>]*aria-live=\"polite\"", html);
         Assert.Contains("lang=\"en\"", html);
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("de")]
+    [InlineData("ru")]
+    public async Task LocalizedTerminalSummary_DistinguishesRunAndSessionScopes_AcrossAllLocales(string language)
+    {
+        var localizer = Localizer(language);
+        var runSummary = new CyberDefenseTerminalSummary("loss-run", 0, CyberDefenseTerminalSummaryScope.Run, 3, 40, 34, 52400, null);
+        var runHtml = await RenderAsync(localizer, CyberDefensePresentationStage.SystemOverload, canContinue: true, terminalSummary: runSummary);
+        AssertLocalized(runHtml, localizer, "CyberDefense_SystemOverload");
+        AssertLocalized(runHtml, localizer, "CyberDefense_TerminalRunSummaryTitle");
+        AssertLocalized(runHtml, localizer, "CyberDefense_TerminalSectorReached", 3);
+        AssertLocalized(runHtml, localizer, "CyberDefense_TerminalCompletedTasks", 40);
+        AssertLocalized(runHtml, localizer, "CyberDefense_TerminalCorrectAnswers", 34);
+        AssertLocalized(runHtml, localizer, "CyberDefense_RecapMistakes", 6);
+        AssertLocalized(runHtml, localizer, "CyberDefense_RecapAccuracy", runSummary.AccuracyPercentage);
+        AssertLocalized(runHtml, localizer, "CyberDefense_RecapActiveAnswering", 52.4m);
+        AssertLocalized(runHtml, localizer, "CyberDefense_ProgressRetained");
+        Assert.Contains("data-summary-scope=\"run\"", runHtml);
+        Assert.DoesNotContain(localizer["CyberDefense_TerminalSessionSummaryTitle"], runHtml);
+        Assert.Single(Regex.Matches(runHtml, @"class=""combat-ceremony-card[^""]*"""));
+
+        var sessionSummary = new CyberDefenseTerminalSummary("loss-sess", 0, CyberDefenseTerminalSummaryScope.Session, 2, 10, 7, null, 1400);
+        var sessionHtml = await RenderAsync(localizer, CyberDefensePresentationStage.SystemOverload, canContinue: true, terminalSummary: sessionSummary);
+        AssertLocalized(sessionHtml, localizer, "CyberDefense_SystemOverload");
+        AssertLocalized(sessionHtml, localizer, "CyberDefense_TerminalSessionSummaryTitle");
+        AssertLocalized(sessionHtml, localizer, "CyberDefense_TerminalRunSectorReached", 2);
+        AssertLocalized(sessionHtml, localizer, "CyberDefense_TerminalSessionCompletedTasks", 10);
+        AssertLocalized(sessionHtml, localizer, "CyberDefense_TerminalSessionCorrectAnswers", 7);
+        AssertLocalized(sessionHtml, localizer, "CyberDefense_TerminalSessionMistakes", 3);
+        AssertLocalized(sessionHtml, localizer, "CyberDefense_TerminalSessionAccuracy", sessionSummary.AccuracyPercentage);
+        AssertLocalized(sessionHtml, localizer, "CyberDefense_TerminalSessionMedianSpeed", "1.4 s");
+        AssertLocalized(sessionHtml, localizer, "CyberDefense_ProgressRetained");
+        Assert.Contains("data-summary-scope=\"session\"", sessionHtml);
+        Assert.DoesNotContain(localizer["CyberDefense_TerminalRunSummaryTitle"], sessionHtml);
+
+        var sessionNoCorrect = new CyberDefenseTerminalSummary("loss-zero", 0, CyberDefenseTerminalSummaryScope.Session, 1, 2, 0, null, null);
+        var noCorrectHtml = await RenderAsync(localizer, CyberDefensePresentationStage.SystemOverload, canContinue: true, terminalSummary: sessionNoCorrect);
+        AssertLocalized(noCorrectHtml, localizer, "CyberDefense_TerminalSessionMedianSpeed", localizer["Training_Unavailable"]);
+    }
+
+    [Fact]
+    public async Task InvalidTerminalSummaryCounts_AreTreatedAsUnavailable_WithoutFabricatingTotals()
+    {
+        var localizer = Localizer("en");
+        foreach (var invalid in new[]
+        {
+            new CyberDefenseTerminalSummary("loss", 0, CyberDefenseTerminalSummaryScope.Run, 0, 5, 4, 5000, null),
+            new CyberDefenseTerminalSummary("loss", 0, CyberDefenseTerminalSummaryScope.Run, 1, 0, 0, 5000, null),
+            new CyberDefenseTerminalSummary("loss", 0, CyberDefenseTerminalSummaryScope.Run, 1, 5, 6, 5000, null),
+            new CyberDefenseTerminalSummary("loss", 0, CyberDefenseTerminalSummaryScope.Run, 1, 5, -1, 5000, null),
+            new CyberDefenseTerminalSummary("loss", 0, CyberDefenseTerminalSummaryScope.Run, 1, 5, 4, null, null),
+            new CyberDefenseTerminalSummary("loss", 0, CyberDefenseTerminalSummaryScope.Session, 1, 5, 4, 5000, 1000)
+        })
+        {
+            Assert.False(invalid.HasValidCounts);
+            Assert.Null(invalid.MistakeCount);
+            var html = await RenderAsync(localizer, CyberDefensePresentationStage.SystemOverload, canContinue: true, terminalSummary: invalid);
+            AssertLocalized(html, localizer, "CyberDefense_SystemOverload");
+            AssertLocalized(html, localizer, "CyberDefense_ProgressRetained");
+            Assert.DoesNotContain("recap-metrics", html);
+            Assert.Contains("ceremony-continue", html);
+        }
     }
 
     [Fact]

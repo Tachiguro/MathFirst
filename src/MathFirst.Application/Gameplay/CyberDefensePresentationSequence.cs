@@ -29,6 +29,7 @@ public sealed class CyberDefensePresentationSequence
     private bool _canContinue;
     public CyberDefensePresentationStage Stage { get; private set; }
     public CyberDefenseSectorRecap? Recap { get; private set; }
+    public CyberDefenseTerminalSummary? TerminalSummary { get; private set; }
     public int CompletedSector { get; private set; }
     public bool IsBlocking => Stage != CyberDefensePresentationStage.None;
 
@@ -61,7 +62,12 @@ public sealed class CyberDefensePresentationSequence
     /// (cancellation, invalidation, failure, already acknowledged or non-presentable receipt) releases the caller
     /// without acknowledgement. A presentation that was not acknowledged may be presented again.
     /// </summary>
+    public Task<bool> RunAsync(CyberDefenseReceiptRecord receipt, CyberDefenseSectorRecap? recap,
+        Func<CancellationToken, Task<bool>> isCurrent, CancellationToken cancellationToken = default)
+        => RunAsync(receipt, recap, terminalSummary: null, isCurrent, cancellationToken);
+
     public async Task<bool> RunAsync(CyberDefenseReceiptRecord receipt, CyberDefenseSectorRecap? recap,
+        CyberDefenseTerminalSummary? terminalSummary,
         Func<CancellationToken, Task<bool>> isCurrent, CancellationToken cancellationToken = default)
     {
         var transition = receipt.TransitionResult;
@@ -93,8 +99,11 @@ public sealed class CyberDefensePresentationSequence
         {
             if (!await StillCurrent()) return false;
             CompletedSector = transition.IsSectorCompleted ? transition.NextState.Sector - 1 : transition.TerminalSnapshot!.Sector;
-            Recap = recap?.CompletionSubmissionId == receipt.SubmissionId && recap.ResetEpoch == receipt.ResetEpoch &&
+            Recap = transition.IsSectorCompleted && recap?.CompletionSubmissionId == receipt.SubmissionId && recap.ResetEpoch == receipt.ResetEpoch &&
                 recap.Sector == CompletedSector ? recap : null;
+            TerminalSummary = transition.IsGameOver && terminalSummary is { HasValidCounts: true } &&
+                terminalSummary.TerminalSubmissionId == receipt.SubmissionId && terminalSummary.ResetEpoch == receipt.ResetEpoch &&
+                terminalSummary.ReachedSector == CompletedSector ? terminalSummary : null;
             if (transition.IsSectorCompleted)
             {
                 // One card, one stage: Continue is available in the same change that first shows the card.
@@ -147,6 +156,7 @@ public sealed class CyberDefensePresentationSequence
             if (generation == _generation)
             {
                 Recap = null;
+                TerminalSummary = null;
                 SetStage(CyberDefensePresentationStage.None);
             }
         }
@@ -184,6 +194,7 @@ public sealed class CyberDefensePresentationSequence
         }
         active?.Cancel();
         Recap = null;
+        TerminalSummary = null;
         SetStage(CyberDefensePresentationStage.None);
     }
 

@@ -4280,6 +4280,29 @@ public sealed class SqliteGameplayStore : IGameplayStore, ICyberDefenseAchieveme
         string completionSubmissionId, long expectedResetEpoch, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(completionSubmissionId);
+        return ReadEpochAppliedReceiptsAsync(
+            expectedResetEpoch,
+            receipts => MathFirst.Application.Gameplay.CyberDefenseSectorRecap.FromReceipts(receipts, completionSubmissionId, expectedResetEpoch),
+            cancellationToken);
+    }
+
+    /// <summary>Reads one coherent epoch snapshot for a terminal Game Over run summary; fails closed on incomplete history.</summary>
+    public Task<MathFirst.Application.Gameplay.CyberDefenseTerminalSummary?> GetTerminalRunSummaryAsync(
+        string terminalSubmissionId, long expectedResetEpoch, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(terminalSubmissionId);
+        return ReadEpochAppliedReceiptsAsync(
+            expectedResetEpoch,
+            receipts => MathFirst.Application.Gameplay.CyberDefenseTerminalSummary.FromReceipts(receipts, terminalSubmissionId, expectedResetEpoch),
+            cancellationToken);
+    }
+
+    private Task<TResult?> ReadEpochAppliedReceiptsAsync<TResult>(
+        long expectedResetEpoch,
+        Func<IReadOnlyList<CyberDefenseReceiptRecord>, TResult?> project,
+        CancellationToken cancellationToken)
+        where TResult : class
+    {
         return ExecuteWithConnectionGateAsync(async ct =>
         {
             using var transaction = _connection!.BeginTransaction(deferred: true);
@@ -4326,7 +4349,7 @@ public sealed class SqliteGameplayStore : IGameplayStore, ICyberDefenseAchieveme
                 while (await reader.ReadAsync(ct).ConfigureAwait(false)) receipts.Add(ReadReceiptRecord(reader));
             }
             ct.ThrowIfCancellationRequested();
-            return MathFirst.Application.Gameplay.CyberDefenseSectorRecap.FromReceipts(receipts, completionSubmissionId, expectedResetEpoch);
+            return project(receipts);
         }, cancellationToken);
     }
 

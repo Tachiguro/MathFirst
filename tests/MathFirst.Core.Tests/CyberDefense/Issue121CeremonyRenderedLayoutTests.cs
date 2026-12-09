@@ -29,6 +29,8 @@ public sealed class Issue121CeremonyRenderedLayoutTests : IDisposable
 
     // Deliberately wide synthetic numbers: they must never clip or overlap the button.
     private static readonly CyberDefenseSectorRecap LongRecap = new("boss", 0, 12, 1234, 1002, 987654321, 123456789012, 79);
+    private static readonly CyberDefenseTerminalSummary LongRunTerminalSummary = new("loss-run", 0, CyberDefenseTerminalSummaryScope.Run, 12, 1234, 1002, 987654321, null);
+    private static readonly CyberDefenseTerminalSummary LongSessionTerminalSummary = new("loss-sess", 0, CyberDefenseTerminalSummaryScope.Session, 12, 1234, 1002, null, 12345);
 
     private readonly List<string> _tempDirectories = [];
 
@@ -52,9 +54,11 @@ public sealed class Issue121CeremonyRenderedLayoutTests : IDisposable
             localizer.ApplyLanguagePreference(language);
             var variants = new (string Name, string Markup)[]
             {
-                ("recap", await RenderAsync(localizer, CyberDefensePresentationStage.Recap, LongRecap, canContinue: true)),
-                ("recap-unavailable", await RenderAsync(localizer, CyberDefensePresentationStage.Recap, null, canContinue: true)),
-                ("restart", await RenderAsync(localizer, CyberDefensePresentationStage.SystemOverload, null, canContinue: true))
+                ("recap", await RenderAsync(localizer, CyberDefensePresentationStage.Recap, LongRecap, null, canContinue: true)),
+                ("recap-unavailable", await RenderAsync(localizer, CyberDefensePresentationStage.Recap, null, null, canContinue: true)),
+                ("restart", await RenderAsync(localizer, CyberDefensePresentationStage.SystemOverload, null, null, canContinue: true)),
+                ("restart-run-summary", await RenderAsync(localizer, CyberDefensePresentationStage.SystemOverload, null, LongRunTerminalSummary, canContinue: true)),
+                ("restart-session-summary", await RenderAsync(localizer, CyberDefensePresentationStage.SystemOverload, null, LongSessionTerminalSummary, canContinue: true))
             };
             foreach (var (name, markup) in variants)
             {
@@ -108,14 +112,14 @@ public sealed class Issue121CeremonyRenderedLayoutTests : IDisposable
     }
 
     private static async Task<string> RenderAsync(LocalizationService localizer, CyberDefensePresentationStage stage,
-        CyberDefenseSectorRecap? recap, bool canContinue)
+        CyberDefenseSectorRecap? recap, CyberDefenseTerminalSummary? terminalSummary, bool canContinue)
     {
         await using var services = new ServiceCollection().AddLogging().AddSingleton<ILocalizationService>(localizer).BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<global::MathFirst.Core.Tests.CyberDefenseCeremony>(
             ParameterView.FromDictionary(new Dictionary<string, object?>
             {
-                ["Stage"] = stage, ["Recap"] = recap, ["CompletedSector"] = 12,
+                ["Stage"] = stage, ["Recap"] = recap, ["TerminalSummary"] = terminalSummary, ["CompletedSector"] = 12,
                 ["CanContinue"] = canContinue, ["PresentationId"] = 3L
             }))).ToHtmlString());
     }

@@ -161,6 +161,72 @@ public sealed class CyberDefenseSectorRecapTests : IDisposable
         Assert.Equal(recap, await Store.GetCompletedSectorRecapAsync(boss.SubmissionId, 0));
     }
 
+    [Fact]
+    public async Task TerminalRunSummary_SpansMultipleSectors_ExcludesPriorRunsAndCalmMode()
+    {
+        // First run ends in Game Over; it must be excluded from the second run's terminal summary.
+        await CompleteSector();
+        CyberDefenseReceiptRecord firstLoss;
+        do { firstLoss = await Answer(false, latency: 1500); } while (!firstLoss.TransitionResult!.IsGameOver);
+
+        var firstSummary = await Store.GetTerminalRunSummaryAsync(firstLoss.SubmissionId, 0);
+        Assert.NotNull(firstSummary);
+        Assert.Equal(MathFirst.Application.Gameplay.CyberDefenseTerminalSummaryScope.Run, firstSummary.Scope);
+        Assert.Equal(2, firstSummary.ReachedSector);
+        Assert.True(firstSummary.CompletedTasks > 22);
+        Assert.Equal(22, firstSummary.CorrectAnswers);
+        Assert.Equal(firstSummary.CompletedTasks - 22, firstSummary.MistakeCount);
+
+        // Second run: Calm Mode answers are excluded; includes Sector 1 + Sector 2 answers until Game Over.
+        await Answer(eligible: false, latency: 900000);
+        var boss = await CompleteSector();
+        await Answer(true, latency: 2000);
+        await Answer(eligible: false, latency: 900000);
+        int secondRunMistakes = 0;
+        CyberDefenseReceiptRecord secondLoss;
+        do
+        {
+            secondLoss = await Answer(false, latency: 1200);
+            secondRunMistakes++;
+        } while (!secondLoss.TransitionResult!.IsGameOver);
+
+        var secondSummary = await Store.GetTerminalRunSummaryAsync(secondLoss.SubmissionId, 0);
+        Assert.NotNull(secondSummary);
+        Assert.Equal(MathFirst.Application.Gameplay.CyberDefenseTerminalSummaryScope.Run, secondSummary.Scope);
+        Assert.Equal(2, secondSummary.ReachedSector);
+        Assert.Equal(22 + 1 + secondRunMistakes, secondSummary.CompletedTasks);
+        Assert.Equal(23, secondSummary.CorrectAnswers);
+        Assert.Equal(secondRunMistakes, secondSummary.MistakeCount);
+        Assert.Equal(22 * 1000L + 2000L + secondRunMistakes * 1200L, secondSummary.ActiveAnsweringTimeMs);
+        Assert.Null(secondSummary.MedianCorrectLatencyMs);
+        // Boss receipt is not a Game Over receipt -> fails closed.
+        Assert.Null(await Store.GetTerminalRunSummaryAsync(boss.SubmissionId, 0));
+    }
+
+    [Theory]
+    [InlineData("DELETE FROM gameplay_receipt_ledger WHERE submission_id = 'answer-0';")]
+    [InlineData("UPDATE gameplay_receipt_ledger SET awarded_xp = NULL, player_level_after = NULL, cumulative_xp_after = NULL WHERE submission_id = 'answer-0';")]
+    [InlineData("UPDATE gameplay_receipt_ledger SET player_level_after = 7 WHERE submission_id = 'answer-0';")]
+    public async Task TerminalRunSummary_MissingLegacyOrInconsistentEvidence_AndPendingReset_FailsClosed(string corruption)
+    {
+        await Answer(true, latency: 1000);
+        CyberDefenseReceiptRecord loss;
+        do { loss = await Answer(false, latency: 1000); } while (!loss.TransitionResult!.IsGameOver);
+
+        Assert.NotNull(await Store.GetTerminalRunSummaryAsync(loss.SubmissionId, 0));
+        Assert.Null(await Store.GetTerminalRunSummaryAsync(loss.SubmissionId, 1));
+
+        await Mutate(corruption);
+        Assert.Null(await Store.GetTerminalRunSummaryAsync(loss.SubmissionId, 0));
+
+        var reset = await Store.BeginOrGetResetIntentAsync();
+        Assert.Null(await Store.GetTerminalRunSummaryAsync(loss.SubmissionId, 0));
+        await Store.ResetGameplayStateAsync(reset.TargetEpoch);
+        await Store.ClearResetIntentAsync(reset.TargetEpoch);
+        Assert.Null(await Store.GetTerminalRunSummaryAsync(loss.SubmissionId, 0));
+        Assert.Null(await Store.GetTerminalRunSummaryAsync(loss.SubmissionId, reset.TargetEpoch));
+    }
+
     public void Dispose()
     {
         _store.Dispose();

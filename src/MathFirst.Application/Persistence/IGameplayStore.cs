@@ -26,6 +26,9 @@ public interface IGameplayStore : IDisposable
     Task<MathFirst.Application.Gameplay.CyberDefenseSectorRecap?> GetCompletedSectorRecapAsync(
         string completionSubmissionId, long expectedResetEpoch, CancellationToken cancellationToken = default)
         => Task.FromResult<MathFirst.Application.Gameplay.CyberDefenseSectorRecap?>(null);
+    Task<MathFirst.Application.Gameplay.CyberDefenseTerminalSummary?> GetTerminalRunSummaryAsync(
+        string terminalSubmissionId, long expectedResetEpoch, CancellationToken cancellationToken = default)
+        => Task.FromResult<MathFirst.Application.Gameplay.CyberDefenseTerminalSummary?>(null);
     Task StagePendingIntentAsync(CyberDefensePendingIntentRecord intent, CancellationToken cancellationToken = default);
     Task<CyberDefensePendingIntentRecord?> GetPendingIntentAsync(string submissionId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<CyberDefensePendingIntentRecord>> GetPendingIntentsAsync(long resetEpoch, CancellationToken cancellationToken = default);

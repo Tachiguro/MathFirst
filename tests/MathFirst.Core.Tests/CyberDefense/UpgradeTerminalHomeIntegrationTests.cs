@@ -752,8 +752,8 @@ public sealed class UpgradeTerminalHomeIntegrationTests : IDisposable
         // training-top-region must have inert and aria-hidden when Upgrade Terminal is open
         Assert.Contains("<div class=\"training-top-region\" inert=\"@(_isUpgradeTerminalOpen ? true : null)\" aria-hidden=\"@(_isUpgradeTerminalOpen ? \"true\" : null)\">", home, StringComparison.Ordinal);
 
-        // practice-layout must also preserve its inert and aria-hidden
-        Assert.Contains("<div class=\"practice-layout\" inert=\"@(_isUpgradeTerminalOpen ? true : null)\" aria-hidden=\"@(_isUpgradeTerminalOpen ? \"true\" : null)\">", home, StringComparison.Ordinal);
+        // practice-layout must also preserve its inert and aria-hidden (Issue #152 also keeps practice-layout inert during pending submission resolution and sequenced combat VFX)
+        Assert.Contains("<div class=\"practice-layout\" inert=\"@(_isUpgradeTerminalOpen || IsResolvingSubmissionPresentation ? true : null)\" aria-hidden=\"@(_isUpgradeTerminalOpen ? \"true\" : null)\">", home, StringComparison.Ordinal);
 
         // UpgradeTerminal component must be rendered outside training-top-region and practice-layout
         var topRegionIndex = home.IndexOf("class=\"training-top-region\"", StringComparison.Ordinal);
@@ -816,8 +816,8 @@ public sealed class UpgradeTerminalHomeIntegrationTests : IDisposable
         var headerOpeningTag = home.Substring(headerStart, headerTagEnd - headerStart + 1);
 
         // MAJOR-01 Requirement 1: State-dependent inert protection on mathfirst-header. Issue #123 adds the operation
-        // unlock announcement; the Upgrade spotlight deliberately keeps the header (its real target) interactive.
-        Assert.Contains("inert=\"@(_isUpgradeTerminalOpen || Ceremony.IsBlocking || _isTutorialOpen || _activeOperationUnlock is not null ? true : null)\"", headerOpeningTag, StringComparison.Ordinal);
+        // unlock announcement and Issue #152 adds pending submission resolution / sequenced combat VFX; the Upgrade spotlight deliberately keeps the header interactive.
+        Assert.Contains("inert=\"@(_isUpgradeTerminalOpen || Ceremony.IsBlocking || _isTutorialOpen || _activeOperationUnlock is not null || IsResolvingSubmissionPresentation ? true : null)\"", headerOpeningTag, StringComparison.Ordinal);
 
         // MAJOR-01 Requirement 2: State-dependent aria-hidden protection on mathfirst-header
         Assert.Contains("aria-hidden=\"@(_isUpgradeTerminalOpen || Ceremony.IsBlocking || _isTutorialOpen || _activeOperationUnlock is not null ? \"true\" : null)\"", headerOpeningTag, StringComparison.Ordinal);
