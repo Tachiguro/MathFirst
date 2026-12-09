@@ -24,7 +24,7 @@ public sealed class CyberDefenseSoundFeedback : IDisposable
 {
     private readonly TrainingSession _session;
     private readonly ICyberDefenseSoundPreferences _preferences;
-    private readonly ICyberDefenseSoundDriver _driver;
+    private readonly ICyberDefenseSoundDriver? _driver;
     private readonly TimeProvider _clock;
     private readonly object _gate = new();
     private Submission? _pending;
@@ -35,7 +35,7 @@ public sealed class CyberDefenseSoundFeedback : IDisposable
     public CyberDefenseSoundFeedback(
         TrainingSession session,
         ICyberDefenseSoundPreferences preferences,
-        ICyberDefenseSoundDriver driver,
+        ICyberDefenseSoundDriver? driver,
         TimeProvider clock)
     {
         _session = session;
@@ -50,6 +50,8 @@ public sealed class CyberDefenseSoundFeedback : IDisposable
         internal Submission(string id) => Id = id;
         internal string Id { get; }
     }
+
+    public bool IsEnabled => _preferences.GetSoundEffectsEnabled();
 
     // Call at accepted user input, before any asynchronous commit work.
     public Submission? BeginSubmission(string submissionId)
@@ -72,7 +74,7 @@ public sealed class CyberDefenseSoundFeedback : IDisposable
             StopPlayback();
             try
             {
-                if (_driver.Start(cue) is not { } playback) return;
+                if (_driver?.Start(cue) is not { } playback) return;
                 _playback = playback;
                 // Native completion normally closes the lease sooner. The deadline covers a missing callback.
                 _expiry = _clock.CreateTimer(_ => Expire(playback), null, TimeSpan.FromMilliseconds(750),
@@ -137,7 +139,7 @@ public sealed class CyberDefenseSoundFeedback : IDisposable
     private bool CanPlay()
     {
         if (_disposed || !_session.IsAppForeground) return false;
-        try { return _preferences.GetSoundEffectsEnabled(); }
+        try { return IsEnabled; }
         catch { return false; }
     }
 

@@ -950,6 +950,7 @@ public sealed class SettingsAchievementsRenderingTests
                 .AddSingleton<IJSRuntime>(jsRuntime)
                 .AddSingleton<IAppBackNavigationCoordinator>(backCoordinator)
                 .AddSingleton<IHapticFeedbackService>(hapticService)
+                .AddSingleton(_ => new CyberDefenseSoundFeedback(session, preferences, null, TimeProvider.System))
                 .AddSingleton<IAppResetCoordinator>(resetCoordinator);
 
             if (reader != null)

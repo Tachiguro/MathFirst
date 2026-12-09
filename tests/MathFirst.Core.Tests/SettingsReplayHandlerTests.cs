@@ -4,6 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
 using MathFirst.Application;
+using MathFirst.Application.Gameplay;
 using MathFirst.Application.Lifecycle;
 using MathFirst.Application.Navigation;
 using MathFirst.Application.Persistence;
@@ -348,6 +349,7 @@ namespace MathFirst.Core.Tests
                     .AddSingleton<IJSRuntime>(jsRuntime)
                     .AddSingleton<IAppBackNavigationCoordinator>(backCoordinator)
                     .AddSingleton<IHapticFeedbackService>(hapticService)
+                    .AddSingleton(_ => new CyberDefenseSoundFeedback(session, preferences, null, TimeProvider.System))
                     .AddSingleton<IAppResetCoordinator>(resetCoordinator);
 
                 var sp = services.BuildServiceProvider();
@@ -464,7 +466,8 @@ namespace MathFirst.Core.Tests
             }
         }
 
-        private sealed class TestPreferenceStore : IPreferenceStore, ICyberDefenseModePreferences, ICyberDefenseTutorialPreferences
+        private sealed class TestPreferenceStore : IPreferenceStore, ICyberDefenseModePreferences,
+            ICyberDefenseTutorialPreferences, ICyberDefenseSoundPreferences
         {
             private bool _cyberDefense = true;
             private bool _tutorialCompleted;
@@ -472,6 +475,7 @@ namespace MathFirst.Core.Tests
             private ThemePreference _theme = ThemePreference.System;
             private NumericKeypadLayout _keypad = NumericKeypadLayout.Numpad;
             private bool _haptic = true;
+            private bool _sound = true;
             private PracticeTimeSetting _timeSetting = PracticeTimeSetting.Standard;
             private readonly Dictionary<ArithmeticOperation, bool> _ops = new();
 
@@ -492,6 +496,8 @@ namespace MathFirst.Core.Tests
 
             public bool GetHapticFeedbackEnabled() => _haptic;
             public void SetHapticFeedbackEnabled(bool enabled) => _haptic = enabled;
+            public bool GetSoundEffectsEnabled() => _sound;
+            public void SetSoundEffectsEnabled(bool enabled) => _sound = enabled;
 
             public bool GetOperationEnabled(ArithmeticOperation operation) => _ops.GetValueOrDefault(operation, true);
             public void SetOperationEnabled(ArithmeticOperation operation, bool enabled) => _ops[operation] = enabled;
@@ -506,6 +512,7 @@ namespace MathFirst.Core.Tests
             public void ResetPracticePreferences() => _ops.Clear();
             public void ResetAllPreferences()
             {
+                _sound = true;
                 _ops.Clear();
                 _cyberDefense = true;
                 _tutorialCompleted = false;

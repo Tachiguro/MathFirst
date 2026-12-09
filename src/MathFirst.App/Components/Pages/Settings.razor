@@ -23,7 +23,7 @@
 @inject IAppBackNavigationCoordinator BackCoordinator
 @inject IHapticFeedbackService HapticService
 @inject IAppResetCoordinator ResetCoordinator
-@inject IServiceProvider Services
+@inject CyberDefenseSoundFeedback SoundFeedback
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceScopeFactory ScopeFactory
 
@@ -429,7 +429,6 @@
     private NumericKeypadLayout _selectedKeypadLayout = NumericKeypadLayout.Numpad;
     private bool _hapticFeedbackEnabled = true;
     private bool _soundEffectsEnabled = true;
-    private ICyberDefenseSoundPreferences? SoundPreferences => PreferenceStore as ICyberDefenseSoundPreferences;
     private ConfirmAction _activeConfirmAction = ConfirmAction.None;
     private ElementReference _confirmationPanel;
     private bool _pendingConfirmationVisibility;
@@ -443,7 +442,7 @@
         _selectedLanguage = Localizer.SelectedLanguagePreference;
         _selectedKeypadLayout = PreferenceStore.GetNumericKeypadLayout();
         _hapticFeedbackEnabled = PreferenceStore.GetHapticFeedbackEnabled();
-        _soundEffectsEnabled = SoundPreferences?.GetSoundEffectsEnabled() ?? true;
+        _soundEffectsEnabled = SoundFeedback.IsEnabled;
 
         if (CyberDefensePreferences.GetCyberDefenseEnabled())
         {
@@ -649,11 +648,8 @@
 
     private void SetSoundEffects(bool enabled)
     {
-        if (Services.GetService(typeof(CyberDefenseSoundFeedback)) is CyberDefenseSoundFeedback sound)
-            sound.SetEnabled(enabled);
-        else
-            SoundPreferences?.SetSoundEffectsEnabled(enabled);
-        _soundEffectsEnabled = SoundPreferences?.GetSoundEffectsEnabled() ?? true;
+        SoundFeedback.SetEnabled(enabled);
+        _soundEffectsEnabled = SoundFeedback.IsEnabled;
     }
 
     private void PromptConfirm(ConfirmAction action)
