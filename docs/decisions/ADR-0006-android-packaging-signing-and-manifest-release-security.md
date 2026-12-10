@@ -15,7 +15,7 @@ The consolidated REVIEW_ONLY re-review verified the implementation architecture,
 
 ## Decision
 1. **Explicit Android platform range**:
-   - The Android Target Framework Moniker is pinned to `net10.0-android36.0`, which makes API 36 an explicit source-level target.
+   - The Android Target Framework Moniker is pinned to `net11.0-android37.0`, which makes API 37 an explicit source-level target.
    - `SupportedOSPlatformVersion` remains `24.0` for Android.
    - The Windows Target Framework Moniker remains unchanged.
 2. **Offline-first manifest security**:

@@ -409,9 +409,9 @@ public sealed class AndroidAabValidator(
             throw new ReleaseToolException($"Provenance minSdk must be 24.0 or 24, got '{minSdk}'.");
         }
 
-        if (targetSdk != "36.0" && targetSdk != "36")
+        if (targetSdk != "37.0" && targetSdk != "37")
         {
-            throw new ReleaseToolException($"Provenance targetSdk must be 36.0 or 36, got '{targetSdk}'.");
+            throw new ReleaseToolException($"Provenance targetSdk must be 37.0 or 37, got '{targetSdk}'.");
         }
 
         if (!string.Equals(provenance.Application.Id, "com.tachiguro.mathfirst", StringComparison.Ordinal))
@@ -523,9 +523,9 @@ public sealed class AndroidAabValidator(
         }
 
         var targetSdkVersion = usesSdk.Attribute(AndroidNs + "targetSdkVersion")?.Value ?? usesSdk.Attribute("targetSdkVersion")?.Value;
-        if (targetSdkVersion != "36")
+        if (targetSdkVersion != "37")
         {
-            throw new ReleaseToolException($"Manifest targetSdkVersion mismatch: expected '36', got '{targetSdkVersion}'.");
+            throw new ReleaseToolException($"Manifest targetSdkVersion mismatch: expected '37', got '{targetSdkVersion}'.");
         }
 
         // Offline-First Network Invariants (ADR-0002)

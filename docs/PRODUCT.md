@@ -589,7 +589,7 @@ During active gameplay in gamified modes (such as Cyber Defense), the interactiv
 - **Transaction/reset boundary**: serialized SQLite settlement commits run state, modifiers, rewards, receipt insertion, and pending-intent removal together or rolls back. Reset-pending and epoch fences reject stale work; game-over and reset clear run modifiers, while Calm Mode suppression freezes combat and modifiers.
 
 ### Android Runtime and App-Data Location
-- The native MAUI application targets Android and Windows (`net10.0-android` and `net10.0-windows10.0.19041.0`); Web, iOS, and Mac Catalyst are not activated by the Android V1 runtime package.
+- The native MAUI application targets Android and Windows (`net11.0-android` and `net11.0-windows10.0.19041.0`); Web, iOS, and Mac Catalyst are not activated by the Android V1 runtime package.
 - Android stores `mathfirst_learner.db` below the private `FileSystem.AppDataDirectory`. MathFirst requests no shared/external storage permission and introduces no application networking.
 
 ### Windows Runtime Identity and App-Data Location

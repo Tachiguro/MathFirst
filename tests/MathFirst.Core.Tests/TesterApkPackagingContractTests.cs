@@ -129,7 +129,7 @@ public sealed class TesterApkPackagingContractTests
         Assert.Equal("dotnet", invocation.FileName);
         Assert.Contains("publish", invocation.Arguments);
         Assert.Contains("-f", invocation.Arguments);
-        Assert.Contains("net10.0-android36.0", invocation.Arguments);
+        Assert.Contains("net11.0-android37.0", invocation.Arguments);
         Assert.Contains("-c", invocation.Arguments);
         Assert.Contains("Release", invocation.Arguments);
         Assert.Contains("-p:AndroidPackageFormat=apk", invocation.Arguments);
@@ -170,7 +170,7 @@ public sealed class TesterApkPackagingContractTests
 
         Assert.Contains("-property:ApplicationId=com.tachiguro.mathfirst.tester", invocation.Arguments);
         Assert.Contains("-property:Configuration=Release", invocation.Arguments);
-        Assert.Contains("-property:TargetFramework=net10.0-android36.0", invocation.Arguments);
+        Assert.Contains("-property:TargetFramework=net11.0-android37.0", invocation.Arguments);
     }
 
     [Theory]

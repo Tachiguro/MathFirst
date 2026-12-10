@@ -89,7 +89,7 @@ MathFirst release tooling and MSBuild configuration strictly isolate release pro
 
 ### C. Android Platform Contract & Manifest Security
 
-- **Target Framework**: `net10.0-android36.0` explicitly pins Android API 36 as the compile and target platform.
+- **Target Framework**: `net11.0-android37.0` explicitly pins Android API 37 as the compile and target platform.
 - **Minimum SDK**: `SupportedOSPlatformVersion` is pinned to `24.0` (Android 7.0 Nougat).
 - **Application ID**:
   - `SourceCandidate` and `Distributable`: `com.tachiguro.mathfirst`.
@@ -122,7 +122,7 @@ Every packaged artifact is accompanied by a `<ArtifactId>.provenance.json` metad
 - **Artifact**: File name, classification (`source-candidate-debug-signed`, `distributable-release-signed-pending-validation`, or `tester-debug-signed`), size in bytes, and lowercase SHA-256 hash.
 - **Application**: Application ID (`com.tachiguro.mathfirst` for AAB profiles, `com.tachiguro.mathfirst.tester` for Tester APK), display version, and build number.
 - **Source**: Expected commit SHA, actual `HEAD` commit SHA, branch ref, source classification, and clean working tree status.
-- **Build**: Configuration (`Release`), target framework (`net10.0-android36.0`), minimum SDK (`24.0`), target SDK (`36.0`), requested version overrides, and tool versions (`dotnetSdk`, `msbuild`, `androidNetSdk`).
+- **Build**: Configuration (`Release`), target framework (`net11.0-android37.0`), minimum SDK (`24.0`), target SDK (`37.0`), requested version overrides, and tool versions (`dotnetSdk`, `msbuild`, `androidNetSdk`).
 - **Signing**: Signing state (`development-debug` or `release-expected-pending-validation`), expected certificate fingerprint, and validated certificate fingerprint.
 - **Timestamp**: Exact UTC generation timestamp (`generatedAtUtc`).
 
@@ -176,7 +176,7 @@ pwsh -File scripts/validate-android-aab.ps1 `
 4. **Binary Manifest Inspection**: Executes `bundletool dump manifest --bundle=<aab>` and asserts:
    - `package == "com.tachiguro.mathfirst"`
    - `versionCode` and `versionName` match provenance
-   - `minSdkVersion == "24"` and `targetSdkVersion == "36"`
+   - `minSdkVersion == "24"` and `targetSdkVersion == "37"`
    - `android:debuggable != "true"` (omitted or false in Release)
    - Zero network permissions (absence of `INTERNET` and `ACCESS_NETWORK_STATE`)
    - Backup wiring: `android:allowBackup="true"`, `android:fullBackupContent="@xml/backup_rules"`, `android:dataExtractionRules="@xml/data_extraction_rules"`
@@ -226,7 +226,7 @@ pwsh -File scripts/validate-android-apk.ps1 `
 4. **Binary Manifest Inspection (`aapt2 dump xmltree`)**: Executes `aapt2 dump xmltree <apk> --file AndroidManifest.xml` and asserts:
    - `package == "com.tachiguro.mathfirst.tester"`
    - `versionCode` and `versionName` match provenance
-   - `minSdkVersion == "24"` and `targetSdkVersion == "36"`
+   - `minSdkVersion == "24"` and `targetSdkVersion == "37"`
    - `android:debuggable != "true"` (omitted or false in Release)
    - Zero network permissions (strict absence of `android.permission.INTERNET` and `android.permission.ACCESS_NETWORK_STATE`)
    - Backup wiring: `android:allowBackup="true"`, `android:fullBackupContent="@xml/backup_rules"`, `android:dataExtractionRules="@xml/data_extraction_rules"`

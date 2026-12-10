@@ -109,14 +109,14 @@ Every completed package must pass a documentation reconciliation check in `DOCUM
 
 ### Native command map and evidence
 
-Use Local Windows / PowerShell in `C:\Dev\MathFirst`, the project's .NET 10 toolchain and the verified exact candidate/base. Existing [TESTING.md](TESTING.md) contracts remain binding; this map records current commands without running or relaxing them:
+Use Local Windows / PowerShell in `C:\Dev\MathFirst`, the project's .NET 11 toolchain and the verified exact candidate/base. Existing [TESTING.md](TESTING.md) contracts remain binding; this map records current commands without running or relaxing them:
 
 | Check | Command |
 |---|---|
 | Core Debug | `dotnet test tests/MathFirst.Core.Tests/MathFirst.Core.Tests.csproj -c Debug` |
 | Core Release | `dotnet test tests/MathFirst.Core.Tests/MathFirst.Core.Tests.csproj -c Release` |
-| Windows Release | `dotnet build src/MathFirst.App/MathFirst.App.csproj -c Release -f net10.0-windows10.0.19041.0` |
-| Android Release compile | `dotnet build src/MathFirst.App/MathFirst.App.csproj -c Release -f net10.0-android36.0 -t:Compile` |
+| Windows Release | `dotnet build src/MathFirst.App/MathFirst.App.csproj -c Release -f net11.0-windows10.0.19041.0` |
+| Android Release compile | `dotnet build src/MathFirst.App/MathFirst.App.csproj -c Release -f net11.0-android37.0 -t:Compile` |
 | Dependency security audit | `dotnet list MathFirst.slnx package --vulnerable --include-transitive` |
 | Markdown references | Read-only relative-file/anchor audit against the candidate docs |
 | Whitespace | `git diff --check <verified-base>...HEAD`; for an uncommitted draft also `git diff --check` |

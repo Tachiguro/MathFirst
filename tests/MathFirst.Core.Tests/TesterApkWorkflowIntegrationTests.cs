@@ -542,10 +542,10 @@ public sealed class TesterApkWorkflowIntegrationTests
                         "ApplicationId": "com.tachiguro.mathfirst.tester",
                         "ApplicationDisplayVersion": "{{DisplayVersion}}",
                         "ApplicationVersion": "{{BuildNumber}}",
-                        "TargetFramework": "net10.0-android36.0",
+                        "TargetFramework": "net11.0-android37.0",
                         "SupportedOSPlatformVersion": "24.0",
-                        "TargetPlatformVersion": "36.0",
-                        "AndroidNETSdkVersion": "36.1.69"
+                        "TargetPlatformVersion": "37.0",
+                        "AndroidNETSdkVersion": "37.2.31"
                       }
                     }
                     """;
@@ -592,12 +592,12 @@ public sealed class TesterApkWorkflowIntegrationTests
 
             if (joined.Contains("--version"))
             {
-                return new(0, "10.0.401\n", "");
+                return new(0, "11.0.101\n", "");
             }
 
             if (joined.Contains("msbuild -version"))
             {
-                return new(0, "17.12.0\n", "");
+                return new(0, "18.12.4\n", "");
             }
 
             if (joined.Contains("dump xmltree", StringComparison.OrdinalIgnoreCase))
@@ -610,7 +610,7 @@ public sealed class TesterApkWorkflowIntegrationTests
                 sb.AppendLine("    A: package=\"com.tachiguro.mathfirst.tester\" (Raw: \"com.tachiguro.mathfirst.tester\")");
                 sb.AppendLine("      E: uses-sdk (line=9)");
                 sb.AppendLine("        A: http://schemas.android.com/apk/res/android:minSdkVersion(0x0101020c)=24");
-                sb.AppendLine("        A: http://schemas.android.com/apk/res/android:targetSdkVersion(0x01010270)=36");
+                sb.AppendLine("        A: http://schemas.android.com/apk/res/android:targetSdkVersion(0x01010270)=37");
                 sb.AppendLine("      E: application (line=12)");
                 sb.AppendLine("        A: http://schemas.android.com/apk/res/android:allowBackup(0x01010280)=true");
                 sb.AppendLine("        A: http://schemas.android.com/apk/res/android:fullBackupContent(0x010104eb)=@0x7f120000");

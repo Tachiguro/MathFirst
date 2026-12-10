@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Issue #154 Native runtime migration
+
+- Updated the build to .NET 11 and MAUI 11 and the Android target to API 37. The minimum versions are Android API 24 and Windows build 17763.
+
 ### Issue #152 Sequential Cyber Defense Combat Presentation and Uninterrupted Gameplay
 
 - **Changed (sequential boss defeat)**: Final committed boss hits now complete their bounded 820 ms boss-defeat animation visibly on the combat surface (`CyberDefenseHud`) with defeated boss artwork and projected `0 / MaxHp` status, remove the transient effect, and then open ONE persistent boss result card (`CyberDefenseCeremony`) with `Continue` immediately enabled and no effect inside or behind the card.

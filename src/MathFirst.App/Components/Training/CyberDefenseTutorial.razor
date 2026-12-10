@@ -183,30 +183,20 @@
         _ => string.Empty
     };
 
-    public async Task NextAsync()
-    {
-        if (_currentStep < LastStep)
-        {
-            _currentStep++;
-            StateHasChanged();
-            if (OnStepChanged.HasDelegate)
-            {
-                await OnStepChanged.InvokeAsync(_currentStep);
-            }
-        }
-    }
+    public Task NextAsync() => _currentStep < LastStep
+        ? ChangeStepAsync(_currentStep + 1)
+        : Task.CompletedTask;
 
-    public async Task BackAsync()
+    public Task BackAsync() => _currentStep > CyberDefenseTutorialStep.StoryCard
+        ? ChangeStepAsync(_currentStep - 1)
+        : Task.CompletedTask;
+
+    private Task ChangeStepAsync(CyberDefenseTutorialStep step)
     {
-        if (_currentStep > CyberDefenseTutorialStep.StoryCard)
-        {
-            _currentStep--;
-            StateHasChanged();
-            if (OnStepChanged.HasDelegate)
-            {
-                await OnStepChanged.InvokeAsync(_currentStep);
-            }
-        }
+        _currentStep = step;
+        // The public navigation methods also support calls outside a Blazor event.
+        StateHasChanged();
+        return OnStepChanged.InvokeAsync(step);
     }
 
     public async Task SkipAsync()

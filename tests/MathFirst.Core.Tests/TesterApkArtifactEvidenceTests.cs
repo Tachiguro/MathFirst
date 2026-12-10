@@ -27,7 +27,7 @@ public sealed class TesterApkArtifactEvidenceTests
             1,
             ReleaseConstants.TargetFramework,
             "24",
-            "36");
+            "37");
 
         var artifactId = AndroidPackageCommand.CreateArtifactId(ReleaseProfile.Tester, metadata, FullSha);
 
@@ -48,7 +48,7 @@ public sealed class TesterApkArtifactEvidenceTests
             1,
             ReleaseConstants.TargetFramework,
             "24",
-            "36");
+            "37");
 
         Assert.Throws<ReleaseToolException>(() =>
             AndroidPackageCommand.CreateArtifactId(ReleaseProfile.Tester, metadata, invalidSha));
@@ -64,7 +64,7 @@ public sealed class TesterApkArtifactEvidenceTests
             1,
             ReleaseConstants.TargetFramework,
             "24",
-            "36");
+            "37");
 
         var sourceCandidateId = AndroidPackageCommand.CreateArtifactId(ReleaseProfile.SourceCandidate, metadata, FullSha);
         var distributableId = AndroidPackageCommand.CreateArtifactId(ReleaseProfile.Distributable, metadata, FullSha);
@@ -235,13 +235,13 @@ public sealed class TesterApkArtifactEvidenceTests
             1,
             ReleaseConstants.TargetFramework,
             "24",
-            "36");
+            "37");
 
         var toolVersions = new Dictionary<string, string>
         {
-            ["dotnetSdk"] = "10.0.401",
-            ["msbuild"] = "17.12.0",
-            ["androidNetSdk"] = "36.0.0"
+            ["dotnetSdk"] = "11.0.101",
+            ["msbuild"] = "18.12.4",
+            ["androidNetSdk"] = "37.2.31"
         };
 
         var generatedAt = DateTimeOffset.Parse("2026-09-19T04:00:00Z");
@@ -276,7 +276,7 @@ public sealed class TesterApkArtifactEvidenceTests
         Assert.Equal(ReleaseConstants.Configuration, provenance.Build.Configuration);
         Assert.Equal(ReleaseConstants.TargetFramework, provenance.Build.TargetFramework);
         Assert.Equal("24", provenance.Build.MinSdk);
-        Assert.Equal("36", provenance.Build.TargetSdk);
+        Assert.Equal("37", provenance.Build.TargetSdk);
 
         Assert.Equal(ReleaseConstants.TesterSigningState, provenance.Signing.State);
         Assert.Null(provenance.Signing.ExpectedCertificateSha256);
@@ -520,9 +520,9 @@ public sealed class TesterApkArtifactEvidenceTests
                 ReleaseConstants.Configuration,
                 ReleaseConstants.TargetFramework,
                 "24",
-                "36",
+                "37",
                 new(null, null),
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["dotnetSdk"] = "10.0.401" }),
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["dotnetSdk"] = "11.0.101" }),
             new(ReleaseConstants.TesterSigningState, null, null),
             DateTimeOffset.Parse("2026-09-19T04:00:00Z"));
 

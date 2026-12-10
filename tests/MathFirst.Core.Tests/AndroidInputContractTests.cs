@@ -155,8 +155,8 @@ public sealed class AndroidInputContractTests
         var project = XDocument.Load(GetRepositoryPath("src", "MathFirst.App", "MathFirst.App.csproj"));
         var targets = project.Descendants("TargetFrameworks").Single().Value;
 
-        Assert.Contains("net10.0-android", targets, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("net10.0-windows10.0.19041.0", targets, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("net11.0-android", targets, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("net11.0-windows10.0.19041.0", targets, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

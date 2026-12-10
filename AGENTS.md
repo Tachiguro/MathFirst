@@ -20,7 +20,7 @@ All repository writers must read this file before editing. Task-specific routing
 8. **Plan Before Write**: Every non-trivial code/documentation change must be planned and approved before authoring. After reviewed `WORK_PACKAGE` adoption (§5), decision-free planning within its approved scope needs no repeat approval; material decisions still escalate.
 9. **Identity**: Verify project/repository/task before substantive answers or mutations. Mismatch: zero mutations, no foreign substantive answer, report and hard stop (§2).
 
-**Host:** Native Local Windows / PowerShell; .NET 10 Windows/Android execution cannot be replaced by cloud/WSL/container evidence. Missing required host/toolchain: `ENVIRONMENT_BLOCKED`, no unrequested installs/repairs. Also verify host/shell and stash state; read-only capture uses `git --no-optional-locks status --porcelain=v1 -uall`. Named read-only sources grant no writes there.
+**Host:** Native Local Windows / PowerShell; .NET 11 Windows/Android execution cannot be replaced by cloud/WSL/container evidence. Missing required host/toolchain: `ENVIRONMENT_BLOCKED`, no unrequested installs/repairs. Also verify host/shell and stash state; read-only capture uses `git --no-optional-locks status --porcelain=v1 -uall`. Named read-only sources grant no writes there.
 
 ---
 
