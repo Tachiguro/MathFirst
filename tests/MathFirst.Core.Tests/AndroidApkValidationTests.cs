@@ -1291,6 +1291,343 @@ public sealed class AndroidApkValidationTests
         Assert.Throws<ReleaseToolException>(() => validator.Validate(request));
     }
 
+    [Theory]
+    [InlineData("V3.0 Signer:")]
+    [InlineData("V2 Signer:")]
+    [InlineData("V1 Signer:")]
+    public void Validator_RejectsNativeSchemePrefixWithoutAnySchemeHeaders(string signerPrefix)
+    {
+        using var fixture = new ApkValidationTestFixture();
+        var output = $"""
+            Verifies
+            Number of signers: 1
+            {signerPrefix} certificate DN: CN=Android Debug, O=Android, C=US
+            {signerPrefix} certificate SHA-256 digest: {SampleCertSha256}
+            """;
+        fixture.ProcessRunner.SetPrefixResult("apksigner verify", new ProcessResult(0, output, ""));
+        var request = fixture.CreateRequest();
+
+        var validator = fixture.CreateValidator();
+        var exception = Assert.Throws<ReleaseToolException>(() => validator.Validate(request));
+        Assert.Contains("signature scheme", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("V3.0 Signer:", "Verified using v2 scheme (APK Signature Scheme v2): true")]
+    [InlineData("V3.0 Signer:", "Verified using v1 scheme (JAR signing): true")]
+    [InlineData("V2 Signer:", "Verified using v1 scheme (JAR signing): true")]
+    [InlineData("V1 Signer:", "Verified using v2 scheme (APK Signature Scheme v2): true")]
+    public void Validator_RejectsNativeSchemePrefixWhenCorrespondingSchemeHeaderIsMissing(
+        string signerPrefix,
+        string schemeHeaders)
+    {
+        using var fixture = new ApkValidationTestFixture();
+        var output = $"""
+            Verifies
+            {schemeHeaders}
+            Number of signers: 1
+            {signerPrefix} certificate DN: CN=Android Debug, O=Android, C=US
+            {signerPrefix} certificate SHA-256 digest: {SampleCertSha256}
+            """;
+        fixture.ProcessRunner.SetPrefixResult("apksigner verify", new ProcessResult(0, output, ""));
+        var request = fixture.CreateRequest();
+
+        var validator = fixture.CreateValidator();
+        var exception = Assert.Throws<ReleaseToolException>(() => validator.Validate(request));
+        Assert.Contains("signature scheme", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("V2 Signer:", "Verified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): true")]
+    [InlineData("V1 Signer:", "Verified using v1 scheme (JAR signing): true\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false")]
+    [InlineData("V1 Signer:", "Verified using v1 scheme (JAR signing): true\nVerified using v2 scheme (APK Signature Scheme v2): false\nVerified using v3 scheme (APK Signature Scheme v3): true")]
+    [InlineData("V1 Signer:", "Verified using v1 scheme (JAR signing): true\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): true")]
+    public void Validator_RejectsLowerSchemeSignerLabelWhenHigherSupportedSchemeIsVerified(
+        string signerPrefix,
+        string schemeHeaders)
+    {
+        using var fixture = new ApkValidationTestFixture();
+        var output = $"""
+            Verifies
+            {schemeHeaders}
+            Number of signers: 1
+            {signerPrefix} certificate DN: CN=Android Debug, O=Android, C=US
+            {signerPrefix} certificate SHA-256 digest: {SampleCertSha256}
+            """;
+        fixture.ProcessRunner.SetPrefixResult("apksigner verify", new ProcessResult(0, output, ""));
+        var request = fixture.CreateRequest();
+
+        var validator = fixture.CreateValidator();
+        var exception = Assert.Throws<ReleaseToolException>(() => validator.Validate(request));
+        Assert.Contains("highest verified signature scheme", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("V3.0 Signer:", "Verified\tusing v3.1 scheme (APK Signature Scheme v3.1): true")]
+    [InlineData("V3.0 Signer:", "Verified  using  v3.1  scheme  (APK Signature Scheme v3.1):  true")]
+    [InlineData("V3.0 Signer:", "Verified\tusing\tv3.2\tscheme\t(APK Signature Scheme v3.2)\t:\ttrue")]
+    [InlineData("V3.0 Signer:", "Verified  using  v3.2  scheme (APK Signature Scheme v3.2): true")]
+    [InlineData("Signer #1", "Verified\tusing\tv3.1\tscheme (APK Signature Scheme v3.1): true")]
+    [InlineData("Signer #1", "Verified  using  v3.2  scheme (APK Signature Scheme v3.2): true")]
+    public void Validator_RejectsActiveUnsupportedV31AndV32SchemeHeadersWithHorizontalWhitespace(
+        string signerPrefix,
+        string unsupportedSchemeLine)
+    {
+        using var fixture = new ApkValidationTestFixture();
+        var output = $"""
+            Verifies
+            Verified using v2 scheme (APK Signature Scheme v2): true
+            Verified using v3 scheme (APK Signature Scheme v3): true
+            {unsupportedSchemeLine}
+            Number of signers: 1
+            {signerPrefix} certificate DN: CN=Android Debug, O=Android, C=US
+            {signerPrefix} certificate SHA-256 digest: {SampleCertSha256}
+            """;
+        fixture.ProcessRunner.SetPrefixResult("apksigner verify", new ProcessResult(0, output, ""));
+        var request = fixture.CreateRequest();
+
+        var validator = fixture.CreateValidator();
+        var exception = Assert.Throws<ReleaseToolException>(() => validator.Validate(request));
+        Assert.Contains("unsupported signature scheme", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Verified\tusing\tv3\tscheme\t(APK Signature Scheme v3): unknown")]
+    [InlineData("Verified  using  v3.1  scheme  (APK Signature Scheme v3.1): maybe")]
+    [InlineData("Verified using")]
+    [InlineData("Verified\tusing")]
+    [InlineData("Verified using: true")]
+    [InlineData("Verified using v3 scheme and v3.1 scheme: true")]
+    [InlineData("Verified using v3 scheme (): true")]
+    [InlineData("Verified using v3 scheme (   ): true")]
+    [InlineData("Verified using v3 scheme (unclosed: true")]
+    [InlineData("Verified using v3 scheme (APK Signature Scheme v3): true extra")]
+    [InlineData("Verified using v3.0 scheme (APK Signature Scheme v3.0): false")]
+    [InlineData("Verified using v3.1.2 scheme (APK Signature Scheme v3.1.2): true")]
+    public void Validator_RejectsMalformedOrAmbiguousSchemeVerificationHeaders(string malformedHeader)
+    {
+        using var fixture = new ApkValidationTestFixture();
+        var output = $"""
+            Verifies
+            Verified using v3 scheme (APK Signature Scheme v3): true
+            {malformedHeader}
+            Number of signers: 1
+            V3.0 Signer: certificate DN: CN=Android Debug, O=Android, C=US
+            V3.0 Signer: certificate SHA-256 digest: {SampleCertSha256}
+            """;
+        fixture.ProcessRunner.SetPrefixResult("apksigner verify", new ProcessResult(0, output, ""));
+        var request = fixture.CreateRequest();
+
+        var validator = fixture.CreateValidator();
+        var exception = Assert.Throws<ReleaseToolException>(() => validator.Validate(request));
+        Assert.Contains("malformed signature scheme", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Verified\tusing\tv3\tscheme\t(APK Signature Scheme v3): false")]
+    [InlineData("Verified  using  v3  scheme  (APK Signature Scheme v3):  true")]
+    public void Validator_RejectsConflictingOrDuplicateSchemeHeadersAcrossHorizontalWhitespace(
+        string duplicateOrConflictingHeader)
+    {
+        using var fixture = new ApkValidationTestFixture();
+        var output = $"""
+            Verifies
+            Verified using v3 scheme (APK Signature Scheme v3): true
+            {duplicateOrConflictingHeader}
+            Number of signers: 1
+            V3.0 Signer: certificate DN: CN=Android Debug, O=Android, C=US
+            V3.0 Signer: certificate SHA-256 digest: {SampleCertSha256}
+            """;
+        fixture.ProcessRunner.SetPrefixResult("apksigner verify", new ProcessResult(0, output, ""));
+        var request = fixture.CreateRequest();
+
+        var validator = fixture.CreateValidator();
+        var exception = Assert.Throws<ReleaseToolException>(() => validator.Validate(request));
+        Assert.Contains("duplicate or conflicting", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("V3.0 Signer:", "ERROR: APK signature integrity mismatch\n")]
+    [InlineData("V3.0 Signer:", "ERROR: APK signature integrity mismatch\r\n")]
+    [InlineData("V3.0 Signer:", "  \tERROR: APK signature integrity mismatch  \r\n")]
+    [InlineData("V3.0 Signer:", "  ERROR\t: APK signature integrity mismatch\n")]
+    [InlineData("V3.0 Signer:", "WARNING: META-INF/MANIFEST.MF not protected by signature\nERROR: JAR signer #1 failed\n")]
+    [InlineData("V3.0 Signer:", "WARNING: META-INF/MANIFEST.MF not protected by signature\r\n  \tERROR: JAR signer #1 failed\r\n")]
+    [InlineData("Signer #1", "ERROR: Signature verification failed\r\n")]
+    public void Validator_RejectsApksignerErrorLineOnStdErrDespiteExitZeroAndValidStdOut(
+        string signerPrefix,
+        string stderrOutput)
+    {
+        using var fixture = new ApkValidationTestFixture();
+        var stdout = $"""
+            Verifies
+            Verified using v2 scheme (APK Signature Scheme v2): true
+            Verified using v3 scheme (APK Signature Scheme v3): true
+            Number of signers: 1
+            {signerPrefix} certificate DN: CN=Android Debug, O=Android, C=US
+            {signerPrefix} certificate SHA-256 digest: {SampleCertSha256}
+            """;
+        fixture.ProcessRunner.SetPrefixResult("apksigner verify", new ProcessResult(0, stdout, stderrOutput));
+        var request = fixture.CreateRequest();
+
+        var validator = fixture.CreateValidator();
+        var exception = Assert.Throws<ReleaseToolException>(() => validator.Validate(request));
+        Assert.Contains("does not verify", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("\r\n", "  \tERROR: APK signature integrity mismatch  ")]
+    [InlineData("\n", "  ERROR\t: APK signature integrity mismatch")]
+    [InlineData("\r\n", "WARNING: benign\r\nERROR: APK signature integrity mismatch")]
+    public void Validator_RejectsApksignerErrorLineOnStdOutWithCrLfAndHorizontalWhitespace(
+        string lineEnding,
+        string errorSection)
+    {
+        using var fixture = new ApkValidationTestFixture();
+        var lines = new[]
+        {
+            "Verifies",
+            "Verified using v2 scheme (APK Signature Scheme v2): true",
+            "Verified using v3 scheme (APK Signature Scheme v3): true",
+            errorSection,
+            "Number of signers: 1",
+            "V3.0 Signer: certificate DN: CN=Android Debug, O=Android, C=US",
+            $"V3.0 Signer: certificate SHA-256 digest: {SampleCertSha256}"
+        };
+        var stdout = string.Join(lineEnding, lines) + lineEnding;
+        fixture.ProcessRunner.SetPrefixResult("apksigner verify", new ProcessResult(0, stdout, ""));
+        var request = fixture.CreateRequest();
+
+        var validator = fixture.CreateValidator();
+        var exception = Assert.Throws<ReleaseToolException>(() => validator.Validate(request));
+        Assert.Contains("does not verify", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("V3.0 Signer:", "\n", "", "WARNING: META-INF/MANIFEST.MF not protected by signature\n")]
+    [InlineData("V3.0 Signer:", "\r\n", "", "  \tWARNING: META-INF/MANIFEST.MF not protected by signature  \r\nWARNING: another benign warning\r\n")]
+    [InlineData("V3.0 Signer:", "\r\n", "WARNING: stdout benign warning", "WARNING: stderr diagnostic mentioning ERROR: token\r\n")]
+    [InlineData("Signer #1", "\n", "  WARNING: legacy stdout warning  ", "  \tWARNING: legacy stderr warning\n")]
+    public void Validator_PassesWithBenignWarningsOnStdOutAndStdErrAcrossLineEndings(
+        string signerPrefix,
+        string lineEnding,
+        string stdoutWarningLine,
+        string stderrOutput)
+    {
+        using var fixture = new ApkValidationTestFixture();
+        var lines = new List<string>
+        {
+            "Verifies",
+            "Verified using v2 scheme (APK Signature Scheme v2): true",
+            "Verified using v3 scheme (APK Signature Scheme v3): true",
+            "Number of signers: 1",
+            $"{signerPrefix} certificate DN: CN=Android Debug, O=Android, C=US",
+            $"{signerPrefix} certificate SHA-256 digest: {SampleCertSha256}"
+        };
+        if (!string.IsNullOrEmpty(stdoutWarningLine))
+        {
+            lines.Add(stdoutWarningLine);
+        }
+
+        var stdout = string.Join(lineEnding, lines) + lineEnding;
+        fixture.ProcessRunner.SetPrefixResult("apksigner verify", new ProcessResult(0, stdout, stderrOutput));
+        var request = fixture.CreateRequest();
+
+        var validator = fixture.CreateValidator();
+        var result = validator.Validate(request);
+
+        Assert.True(result.IsValid);
+        Assert.Equal(ArtifactValidationStatus.ValidatorApproved, result.Status);
+        Assert.Equal("development-debug", result.SignerClassification);
+        Assert.Equal(SampleCertSha256, result.SignerCertificateSha256);
+    }
+
+    [Fact]
+    public void Validator_PassesOnNativeV2SignerWhenV1AndV2VerifiedWithoutV3()
+    {
+        using var fixture = new ApkValidationTestFixture();
+        const string output = $"""
+            Verifies
+            Verified using v1 scheme (JAR signing): true
+            Verified using v2 scheme (APK Signature Scheme v2): true
+            Verified using v3 scheme (APK Signature Scheme v3): false
+            Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+            Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+            Verified using v4 scheme (APK Signature Scheme v4): false
+            Verified for SourceStamp: false
+            Number of signers: 1
+            V2 Signer: certificate DN: CN=Android Debug, O=Android, C=US
+            V2 Signer: certificate SHA-256 digest: {SampleCertSha256}
+            """;
+        fixture.ProcessRunner.SetPrefixResult("apksigner verify", new ProcessResult(0, output, ""));
+        var request = fixture.CreateRequest();
+
+        var validator = fixture.CreateValidator();
+        var result = validator.Validate(request);
+
+        Assert.True(result.IsValid);
+        Assert.Equal(ArtifactValidationStatus.ValidatorApproved, result.Status);
+        Assert.Equal("development-debug", result.SignerClassification);
+        Assert.Equal(SampleCertSha256, result.SignerCertificateSha256);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void Validator_PassesOnNativeBuildTools37WithHorizontalWhitespaceInSchemeHeaders(string lineEnding)
+    {
+        using var fixture = new ApkValidationTestFixture();
+        var lines = new[]
+        {
+            "Verifies",
+            "  Verified\tusing\tv1\tscheme\t(JAR signing)\t:\tfalse  ",
+            "  Verified  using  v2  scheme  (APK Signature Scheme v2)  :  true  ",
+            "  Verified\tusing\tv3\tscheme\t(APK Signature Scheme v3)\t:\ttrue  ",
+            "  Verified\tusing\tv3.1\tscheme\t(APK Signature Scheme v3.1)\t:\tfalse  ",
+            "  Verified  using  v3.2  scheme  (APK Signature Scheme v3.2)  :  false  ",
+            "Number of signers: 1",
+            "V3.0 Signer: certificate DN: CN=Android Debug, O=Android, C=US",
+            $"V3.0 Signer: certificate SHA-256 digest: {SampleCertSha256}"
+        };
+        var output = string.Join(lineEnding, lines) + lineEnding;
+        fixture.ProcessRunner.SetPrefixResult("apksigner verify", new ProcessResult(0, output, ""));
+        var request = fixture.CreateRequest();
+
+        var validator = fixture.CreateValidator();
+        var result = validator.Validate(request);
+
+        Assert.True(result.IsValid);
+        Assert.Equal(ArtifactValidationStatus.ValidatorApproved, result.Status);
+        Assert.Equal("development-debug", result.SignerClassification);
+        Assert.Equal(SampleCertSha256, result.SignerCertificateSha256);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void Validator_PassesOnLegacyNumberedSignerWithoutSchemeHeaders(string lineEnding)
+    {
+        using var fixture = new ApkValidationTestFixture();
+        var lines = new[]
+        {
+            "Verifies",
+            "Number of signers: 1",
+            "Signer #1 certificate DN: CN=Android Debug, O=Android, C=US",
+            $"Signer #1 certificate SHA-256 digest: {SampleCertSha256}"
+        };
+        var output = string.Join(lineEnding, lines) + lineEnding;
+        fixture.ProcessRunner.SetPrefixResult("apksigner verify", new ProcessResult(0, output, ""));
+        var request = fixture.CreateRequest();
+
+        var validator = fixture.CreateValidator();
+        var result = validator.Validate(request);
+
+        Assert.True(result.IsValid);
+        Assert.Equal(ArtifactValidationStatus.ValidatorApproved, result.Status);
+        Assert.Equal("development-debug", result.SignerClassification);
+        Assert.Equal(SampleCertSha256, result.SignerCertificateSha256);
+    }
+
     private sealed class ApkValidationTestFixture : IDisposable
     {
         public string Root { get; }

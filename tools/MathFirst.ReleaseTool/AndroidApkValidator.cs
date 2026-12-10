@@ -15,8 +15,10 @@ public sealed class AndroidApkValidator(
     private static readonly Regex DexPattern = new(@"^classes(?:\d+)?\.dex$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex SignerCountHeaderPattern = new(@"^Number[ \t]+of[ \t]+signers:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex SignerCountLinePattern = new(@"^Number[ \t]+of[ \t]+signers:[ \t]*(\d+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex ErrorDiagnosticLinePattern = new(@"^ERROR[ \t]*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex VerifiedSchemeHeaderPattern = new(@"^Verified[ \t]+using\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex VerifiedSchemeLinePattern = new(
-        @"^Verified[ \t]+using[ \t]+(v\d+(?:\.\d+)?)[ \t]+scheme\b[^:]*:[ \t]*(true|false)$",
+        @"^Verified[ \t]+using[ \t]+(v[1-9]\d*(?:\.[1-9]\d*)?)[ \t]+scheme(?:[ \t]+\([ \t]*[^ \t\p{Cc}:()][^\p{Cc}:()]*\))?[ \t]*:[ \t]*(true|false)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex CertificateAttributeLinePattern = new(
         @"^(?:(?<prefix>.+?)[ \t]+)?(?<attr>certificate[ \t]+DN|certificate[ \t]+SHA-256[ \t]+digest|certificate[ \t]+SHA-1[ \t]+digest|certificate[ \t]+MD5[ \t]+digest|key[ \t]+algorithm|key[ \t]+size[ \t]+\(bits\)|public[ \t]+key[ \t]+SHA-256[ \t]+digest|public[ \t]+key[ \t]+SHA-1[ \t]+digest|public[ \t]+key[ \t]+MD5[ \t]+digest):(?<value>.*)$",
@@ -531,8 +533,11 @@ public sealed class AndroidApkValidator(
         }
 
         var output = result.StandardOutput;
+        var errorOutput = result.StandardError;
         if (output.Contains("DOES NOT VERIFY", StringComparison.OrdinalIgnoreCase) ||
-            result.StandardError.Contains("DOES NOT VERIFY", StringComparison.OrdinalIgnoreCase))
+            errorOutput.Contains("DOES NOT VERIFY", StringComparison.OrdinalIgnoreCase) ||
+            ContainsErrorDiagnosticLine(output) ||
+            ContainsErrorDiagnosticLine(errorOutput))
         {
             throw new ReleaseToolException("apksigner verification failed: APK does not verify.");
         }
@@ -554,11 +559,6 @@ public sealed class AndroidApkValidator(
                 continue;
             }
 
-            if (trimmedLine.StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ReleaseToolException("apksigner verification failed: APK does not verify.");
-            }
-
             if (trimmedLine.Equals("Verifies", StringComparison.OrdinalIgnoreCase))
             {
                 hasVerifiesMarker = true;
@@ -576,7 +576,7 @@ public sealed class AndroidApkValidator(
                 continue;
             }
 
-            if (trimmedLine.StartsWith("Verified using ", StringComparison.OrdinalIgnoreCase))
+            if (VerifiedSchemeHeaderPattern.IsMatch(trimmedLine))
             {
                 var schemeMatch = VerifiedSchemeLinePattern.Match(trimmedLine);
                 if (!schemeMatch.Success)
@@ -665,7 +665,7 @@ public sealed class AndroidApkValidator(
             throw new ReleaseToolException($"V1 tester release policy requires exactly one signer certificate, but found {signersCount}.");
         }
 
-        ValidateVerifiedSignatureSchemes(verifiedSchemes);
+        var highestVerifiedBaseScheme = ValidateVerifiedSignatureSchemes(verifiedSchemes);
 
         if (unsupportedSignerPrefixes.Count > 0)
         {
@@ -714,7 +714,7 @@ public sealed class AndroidApkValidator(
             throw new ReleaseToolException("apksigner verification failed: could not parse valid SHA-256 certificate digest.");
         }
 
-        ValidateSignerPrefixMatchesVerifiedSchemes(signerPrefix, verifiedSchemes);
+        ValidateSignerPrefixMatchesVerifiedSchemes(signerPrefix, verifiedSchemes, highestVerifiedBaseScheme);
         var sha256 = trimmedSha256.ToLowerInvariant();
 
         var isDebug = dn.Contains("Android Debug", StringComparison.OrdinalIgnoreCase) ||
@@ -738,11 +738,30 @@ public sealed class AndroidApkValidator(
     private static bool IsSupportedSingleApkSignerPrefix(string normalizedPrefix) =>
         normalizedPrefix is "Signer #1" or "V3.0 Signer:" or "V2 Signer:" or "V1 Signer:";
 
-    private static void ValidateVerifiedSignatureSchemes(IReadOnlyDictionary<string, bool> verifiedSchemes)
+    private static bool ContainsErrorDiagnosticLine(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        foreach (var rawLine in text.Split(["\r\n", "\n", "\r"], StringSplitOptions.None))
+        {
+            var trimmedLine = rawLine.Trim(' ', '\t');
+            if (ErrorDiagnosticLinePattern.IsMatch(trimmedLine))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string? ValidateVerifiedSignatureSchemes(IReadOnlyDictionary<string, bool> verifiedSchemes)
     {
         if (verifiedSchemes.Count == 0)
         {
-            return;
+            return null;
         }
 
         foreach (var (scheme, isVerified) in verifiedSchemes)
@@ -754,21 +773,40 @@ public sealed class AndroidApkValidator(
             }
         }
 
-        var verifiedAnySupportedBaseScheme =
-            (verifiedSchemes.TryGetValue("v1", out var v1) && v1) ||
-            (verifiedSchemes.TryGetValue("v2", out var v2) && v2) ||
-            (verifiedSchemes.TryGetValue("v3", out var v3) && v3);
-
-        if (!verifiedAnySupportedBaseScheme)
+        var highestVerifiedBaseScheme = GetHighestVerifiedBaseScheme(verifiedSchemes);
+        if (highestVerifiedBaseScheme is null)
         {
             throw new ReleaseToolException(
                 "apksigner verification failed: APK did not verify with a supported signature scheme (v1/v2/v3).");
         }
+
+        return highestVerifiedBaseScheme;
+    }
+
+    private static string? GetHighestVerifiedBaseScheme(IReadOnlyDictionary<string, bool> verifiedSchemes)
+    {
+        if (verifiedSchemes.TryGetValue("v3", out var v3) && v3)
+        {
+            return "v3";
+        }
+
+        if (verifiedSchemes.TryGetValue("v2", out var v2) && v2)
+        {
+            return "v2";
+        }
+
+        if (verifiedSchemes.TryGetValue("v1", out var v1) && v1)
+        {
+            return "v1";
+        }
+
+        return null;
     }
 
     private static void ValidateSignerPrefixMatchesVerifiedSchemes(
         string signerPrefix,
-        IReadOnlyDictionary<string, bool> verifiedSchemes)
+        IReadOnlyDictionary<string, bool> verifiedSchemes,
+        string? highestVerifiedBaseScheme)
     {
         var requiredScheme = signerPrefix switch
         {
@@ -778,12 +816,27 @@ public sealed class AndroidApkValidator(
             _ => null
         };
 
-        if (requiredScheme is not null &&
-            verifiedSchemes.TryGetValue(requiredScheme, out var isVerified) &&
-            !isVerified)
+        if (requiredScheme is null)
+        {
+            return;
+        }
+
+        if (!verifiedSchemes.TryGetValue(requiredScheme, out var isRequiredSchemeVerified))
+        {
+            throw new ReleaseToolException(
+                $"apksigner verification failed: signer label '{signerPrefix}' is missing required positive verification for signature scheme '{requiredScheme}'.");
+        }
+
+        if (!isRequiredSchemeVerified)
         {
             throw new ReleaseToolException(
                 $"apksigner verification failed: signer label '{signerPrefix}' contradicts verified signature scheme '{requiredScheme}'.");
+        }
+
+        if (!string.Equals(highestVerifiedBaseScheme, requiredScheme, StringComparison.Ordinal))
+        {
+            throw new ReleaseToolException(
+                $"apksigner verification failed: signer label '{signerPrefix}' does not match highest verified signature scheme '{highestVerifiedBaseScheme}'.");
         }
     }
 
