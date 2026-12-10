@@ -30,6 +30,35 @@ public sealed class Issue152SequentialCombatPresentationTests : IDisposable
     public void Dispose() => _suite.Dispose();
 
     [Fact]
+    public async Task MusicEntersBossAmbienceOnlyAfterTheLastNormalOpponentIsCommitted()
+    {
+        var driver = new RecordingSoundDriver();
+        await using var f = await MenuFixture.CreateAsync(_suite, new(PlayerLevel: 5, SoundDriver: driver,
+            SeedCombat: async store =>
+            {
+                for (int i = 0; i < 64; i++)
+                {
+                    var state = await store.GetRunStateAsync();
+                    if (state.OpponentIndex == CyberDefenseScalingPolicy.GetNormalOpponentCount(state.Sector) - 1 &&
+                        state.CurrentOpponent.CurrentHp == 1) return;
+                    await store.ApplyAttemptTransactionAsync(new CyberDefensePendingIntentRecord(
+                        $"audio-seed-{i}", "1+1", true, true, 1_000, 0, DateTimeOffset.UnixEpoch));
+                }
+                Assert.Fail("The fixture did not reach the last normal opponent.");
+            }));
+        f.Preferences.SetMusicEnabled(true);
+        await f.StartAsync();
+        Assert.Equal(CyberDefenseMusicScene.Normal, driver.Scene);
+
+        await f.SubmitAsync(correct: true);
+
+        Assert.Equal(OpponentKind.Boss, (await f.Store.GetRunStateAsync()).CurrentOpponent.Kind);
+        Assert.Equal(CyberDefenseMusicScene.Boss, driver.Scene);
+        Assert.Equal(0, driver.Victories);
+        Assert.Single(f.Learner.Attempts);
+    }
+
+    [Fact]
     public async Task BossDefeat_CompletesOnCombatSurface_RemovesEffect_ThenPresentsSingleRecapWithImmediateContinue()
     {
         var effectClock = new CombatEffectClock();
@@ -41,7 +70,9 @@ public sealed class Issue152SequentialCombatPresentationTests : IDisposable
             CombatEffectClock: effectClock,
             SoundDriver: driver,
             CeremonyDelay: ceremonyClock.Delay));
+        f.Preferences.SetMusicEnabled(true);
         await f.StartAsync();
+        Assert.Equal(CyberDefenseMusicScene.Boss, driver.Scene);
         var initialRevision = f.Session.FactInstanceRevision;
 
         var submission = f.SubmitAsync(correct: true);
@@ -62,6 +93,7 @@ public sealed class Issue152SequentialCombatPresentationTests : IDisposable
             Assert.Contains("HP: 0 / 12", duringEffect);
             Assert.Contains(">-1<", duringEffect);
             Assert.Equal([CyberDefenseSoundCue.BossDefeat], driver.Cues);
+            Assert.Equal(1, driver.Victories);
 
             // Input, Enter, Menu and Back remain blocked while the boss-defeat animation runs.
             Assert.False(f.CanOpenGameMenu);
@@ -92,6 +124,7 @@ public sealed class Issue152SequentialCombatPresentationTests : IDisposable
             Assert.True(f.Ceremony.CanContinue);
             Assert.Single(Regex.Matches(onRecap, "ceremony-continue"));
             Assert.False(submission.IsCompleted, "Animation completion must never acknowledge the receipt or advance gameplay.");
+            Assert.Null(driver.Scene);
             Assert.Equal(initialRevision, f.Session.FactInstanceRevision);
 
             // Revalidation ticks keep the single persistent recap open without replaying effects or auto-advancing.
@@ -113,6 +146,8 @@ public sealed class Issue152SequentialCombatPresentationTests : IDisposable
             Assert.Equal(xpBeforeContinue, (await f.Store.GetProgressionAsync()).CumulativeXp);
             Assert.Single(f.Learner.Attempts);
             Assert.Equal([CyberDefenseSoundCue.BossDefeat], driver.Cues);
+            Assert.Equal(CyberDefenseMusicScene.Normal, driver.Scene);
+            Assert.Equal(1, driver.Victories);
 
             var nextWaveHtml = await f.RenderedHtmlAsync();
             Assert.DoesNotContain("combat-ceremony-overlay", nextWaveHtml);
@@ -486,6 +521,7 @@ public sealed class Issue152SequentialCombatPresentationTests : IDisposable
             CombatEffectClock: bossClock,
             SoundDriver: driver)))
         {
+            f.Preferences.SetMusicEnabled(true);
             await f.StartAsync();
             var rev = f.Session.FactInstanceRevision;
             var submission = f.SubmitAsync(correct: true);
@@ -496,6 +532,7 @@ public sealed class Issue152SequentialCombatPresentationTests : IDisposable
             await submission.WaitAsync(Timeout);
             Assert.Equal(rev, f.Session.FactInstanceRevision);
             Assert.False(f.Ceremony.IsBlocking);
+            Assert.Null(driver.Scene);
 
             await f.Dispatch(() => f.Session.SetAppForeground(true));
             await WaitUntilAsync(() => Task.FromResult(f.Ceremony.Stage == CyberDefensePresentationStage.Recap));
@@ -504,6 +541,7 @@ public sealed class Issue152SequentialCombatPresentationTests : IDisposable
             Assert.Contains("combat-ceremony-overlay", recoveredHtml);
             Assert.True(f.Ceremony.CanContinue);
             Assert.Equal([CyberDefenseSoundCue.BossDefeat], driver.Cues);
+            Assert.Equal(1, driver.Victories);
 
             await f.InvokeAsync("HandleCeremonyContinue", f.Ceremony.PresentationId);
             await WaitUntilAsync(() => Task.FromResult(f.Session.FactInstanceRevision == rev + 1));
@@ -1607,6 +1645,10 @@ public sealed class Issue152SequentialCombatPresentationTests : IDisposable
     private sealed class RecordingSoundDriver : ICyberDefenseSoundDriver
     {
         public List<CyberDefenseSoundCue> Cues { get; } = [];
+        public CyberDefenseMusicScene? Scene { get; private set; }
+        public int Victories { get; private set; }
+        public void SetMusic(CyberDefenseMusicScene? scene) => Scene = scene;
+        public void PlayVictory(long revision) => Victories++;
         public IDisposable Start(CyberDefenseSoundCue cue)
         {
             Cues.Add(cue);

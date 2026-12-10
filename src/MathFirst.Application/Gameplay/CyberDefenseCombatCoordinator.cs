@@ -39,6 +39,7 @@ public sealed class CyberDefenseCombatCoordinator : ICyberDefenseCombatCoordinat
     private long _activeQuestionKey = -1;
     private long _lowestRetainedQuestionKey = -1;
     private CyberDefenseHudViewModel _currentViewModel = CyberDefenseHudViewModel.Initial();
+    private CyberDefenseMusicScene? _audioScene;
     private long _feedbackRevision;
     private CyberDefenseReceiptRecord? _recoveredPresentationReceipt;
 
@@ -271,6 +272,19 @@ public sealed class CyberDefenseCombatCoordinator : ICyberDefenseCombatCoordinat
         }
     }
 
+    public CyberDefenseMusicScene? CurrentAudioScene
+    {
+        get { lock (_stateLock) return _disposed ? null : _audioScene; }
+    }
+
+    // Both projections use the same successfully read run. The audio scene does not inspect the HUD.
+    private void ProjectRun(CyberDefenseRunState run, CyberDefenseReceiptRecord? receipt)
+    {
+        _currentViewModel = CyberDefenseHudViewModel.FromRunState(run, receipt, _feedbackRevision);
+        _audioScene = run.CurrentOpponent.Kind == OpponentKind.Boss
+            ? CyberDefenseMusicScene.Boss : CyberDefenseMusicScene.Normal;
+    }
+
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         if (_gameplayStore == null)
@@ -309,7 +323,7 @@ public sealed class CyberDefenseCombatCoordinator : ICyberDefenseCombatCoordinat
                     _feedbackRevision++;
                 }
 
-                _currentViewModel = CyberDefenseHudViewModel.FromRunState(runState, latestReceipt, _feedbackRevision);
+                ProjectRun(runState, latestReceipt);
                 _recoveredPresentationReceipt = latestReceipt;
                 TryApplyAuthoritativeSnapshot(snapshot);
                 TryApplyAuthoritativeFirewallSnapshot(firewallSnapshot);
@@ -327,6 +341,7 @@ public sealed class CyberDefenseCombatCoordinator : ICyberDefenseCombatCoordinat
             {
                 _currentViewModel = CyberDefenseHudViewModel.Initial();
                 _recoveredPresentationReceipt = null;
+                _audioScene = null;
             }
         }
         finally
@@ -847,7 +862,7 @@ public sealed class CyberDefenseCombatCoordinator : ICyberDefenseCombatCoordinat
 
                         if (result.RunState != null)
                         {
-                            _currentViewModel = CyberDefenseHudViewModel.FromRunState(result.RunState, null, _feedbackRevision);
+                            ProjectRun(result.RunState, null);
                         }
                         break;
 
@@ -929,10 +944,7 @@ public sealed class CyberDefenseCombatCoordinator : ICyberDefenseCombatCoordinat
 
                         if (retryResult.RunState != null)
                         {
-                            _currentViewModel = CyberDefenseHudViewModel.FromRunState(
-                                retryResult.RunState,
-                                null,
-                                _feedbackRevision);
+                            ProjectRun(retryResult.RunState, null);
                         }
                         break;
 
@@ -1109,7 +1121,7 @@ public sealed class CyberDefenseCombatCoordinator : ICyberDefenseCombatCoordinat
                 lock (_stateLock)
                 {
                     _feedbackRevision++;
-                    _currentViewModel = CyberDefenseHudViewModel.FromRunState(runState, result.Receipt, _feedbackRevision);
+                    ProjectRun(runState, result.Receipt);
                 }
 
                 await TryRetryDeferredActivationAsync(cancellationToken).ConfigureAwait(false);
@@ -1119,7 +1131,7 @@ public sealed class CyberDefenseCombatCoordinator : ICyberDefenseCombatCoordinat
                 var runState = await _gameplayStore.GetRunStateAsync(cancellationToken).ConfigureAwait(false);
                 lock (_stateLock)
                 {
-                    _currentViewModel = CyberDefenseHudViewModel.FromRunState(runState, null, _feedbackRevision);
+                    ProjectRun(runState, null);
                 }
 
                 await TryRetryDeferredActivationAsync(cancellationToken).ConfigureAwait(false);
@@ -1129,6 +1141,7 @@ public sealed class CyberDefenseCombatCoordinator : ICyberDefenseCombatCoordinat
         catch
         {
             // Learning-first failure isolation: Gameplay consumption failure must not alter mathematical state.
+            lock (_stateLock) _audioScene = null;
             return null;
         }
         finally
@@ -1193,7 +1206,7 @@ public sealed class CyberDefenseCombatCoordinator : ICyberDefenseCombatCoordinat
             var modifierSnapshot = await TryReadModifierSnapshotAsync(cancellationToken).ConfigureAwait(false);
             lock (_stateLock)
             {
-                _currentViewModel = CyberDefenseHudViewModel.FromRunState(runState, null, _feedbackRevision);
+                ProjectRun(runState, null);
                 TryApplyAuthoritativeSnapshot(snapshot);
                 TryApplyAuthoritativeFirewallSnapshot(firewallSnapshot);
                 if (modifierSnapshot != null && !_disposed)
@@ -1207,6 +1220,7 @@ public sealed class CyberDefenseCombatCoordinator : ICyberDefenseCombatCoordinat
             lock (_stateLock)
             {
                 _currentViewModel = CyberDefenseHudViewModel.Initial();
+                _audioScene = null;
             }
         }
         finally
@@ -1223,6 +1237,7 @@ public sealed class CyberDefenseCombatCoordinator : ICyberDefenseCombatCoordinat
             _recoveredPresentationReceipt = null;
             _feedbackRevision = 0;
             _currentViewModel = CyberDefenseHudViewModel.Initial();
+            _audioScene = null;
             _boundQuestionDamage.Clear();
             _boundQuestionFirewallRank.Clear();
             _boundQuestionModifierRanks.Clear();

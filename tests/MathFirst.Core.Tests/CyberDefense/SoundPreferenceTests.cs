@@ -16,34 +16,45 @@ namespace MathFirst.Core.Tests.CyberDefense
             var store = new MauiPreferenceStore();
 
             Assert.True(store.GetSoundEffectsEnabled());
+            Assert.False(store.GetMusicEnabled());
             Assert.False(store.GetHapticFeedbackEnabled());
             Assert.Equal("ru", store.GetLanguagePreference());
 
             store.SetSoundEffectsEnabled(false);
+            store.SetMusicEnabled(true);
             store.ResetPracticePreferences();
             Assert.False(new MauiPreferenceStore().GetSoundEffectsEnabled());
+            Assert.True(new MauiPreferenceStore().GetMusicEnabled());
 
             store.ResetAllPreferences();
             Assert.True(new MauiPreferenceStore().GetSoundEffectsEnabled());
             Assert.False(synthetic.ContainsKey("mathfirst.cyber_defense.sound_effects_enabled"));
+            Assert.False(new MauiPreferenceStore().GetMusicEnabled());
+            Assert.False(synthetic.ContainsKey("mathfirst.cyber_defense.music_enabled"));
         }
 
         [Theory]
-        [InlineData(true, true)]
-        [InlineData(true, false)]
-        [InlineData(false, true)]
-        [InlineData(false, false)]
-        public void SoundAndHapticsPersistIndependently(bool sound, bool haptics)
+        [InlineData(true, true, true)]
+        [InlineData(true, true, false)]
+        [InlineData(true, false, true)]
+        [InlineData(true, false, false)]
+        [InlineData(false, true, true)]
+        [InlineData(false, true, false)]
+        [InlineData(false, false, true)]
+        [InlineData(false, false, false)]
+        public void SoundMusicAndHapticsPersistIndependently(bool sound, bool haptics, bool music)
         {
             using var scope = Preferences.UseSyntheticStore(new SyntheticPreferenceStore());
             var store = new MauiPreferenceStore();
             store.SetLanguagePreference("de");
             store.SetHapticFeedbackEnabled(haptics);
             store.SetSoundEffectsEnabled(sound);
+            store.SetMusicEnabled(music);
 
             var reopened = new MauiPreferenceStore();
             Assert.Equal(sound, reopened.GetSoundEffectsEnabled());
             Assert.Equal(haptics, reopened.GetHapticFeedbackEnabled());
+            Assert.Equal(music, reopened.GetMusicEnabled());
             Assert.Equal("de", reopened.GetLanguagePreference());
             var driver = new Haptics();
             new HapticFeedbackService(reopened, driver).PerformCue(HapticFeedbackCue.KeyTap);

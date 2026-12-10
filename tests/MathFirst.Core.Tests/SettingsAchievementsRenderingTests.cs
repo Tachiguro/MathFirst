@@ -36,6 +36,29 @@ using Xunit;
 public sealed class SettingsAchievementsRenderingTests
 {
     [Theory]
+    [InlineData("en", "Audio & Feedback", "Music")]
+    [InlineData("de", "Audio und Feedback", "Musik")]
+    [InlineData("ru", "Звук и обратная связь", "Музыка")]
+    public async Task MusicDefaultsOffInTheLocalizedAudioAndFeedbackSection(string language, string section, string music)
+    {
+        var localizer = new LocalizationService();
+        localizer.ApplyLanguagePreference(language);
+        await using var fixture = await SettingsFixture.CreateAsync(this, localizer: localizer);
+
+        var html = WebUtility.HtmlDecode(await fixture.GetHtmlAsync());
+        var start = html.IndexOf("aria-labelledby=\"settings-audio-feedback-title\"", StringComparison.Ordinal);
+        Assert.True(start >= 0, "The Audio & Feedback region must be present.");
+        var end = html.IndexOf("</section>", start, StringComparison.Ordinal);
+        var group = html[start..end];
+        Assert.Contains($">{section}</h2>", group, StringComparison.Ordinal);
+        Assert.Contains($">{music}</h3>", group, StringComparison.Ordinal);
+        Assert.Contains("aria-labelledby=\"settings-haptic-title\"", group, StringComparison.Ordinal);
+        Assert.Contains("aria-labelledby=\"settings-sound-title\"", group, StringComparison.Ordinal);
+        var controls = group[group.IndexOf("aria-labelledby=\"settings-music-title\"", StringComparison.Ordinal)..];
+        Assert.Matches("(?s)aria-pressed=\"false\".*?aria-pressed=\"true\"", controls);
+    }
+
+    [Theory]
     [InlineData("en", "Sound effects")]
     [InlineData("de", "Soundeffekte")]
     [InlineData("ru", "Звуковые эффекты")]
@@ -47,7 +70,7 @@ public sealed class SettingsAchievementsRenderingTests
 
         var html = WebUtility.HtmlDecode(await fixture.GetHtmlAsync());
         Assert.Contains("aria-labelledby=\"settings-sound-title\"", html, StringComparison.Ordinal);
-        Assert.Contains($"id=\"settings-sound-title\" class=\"settings-section-title\">{title}</h2>", html, StringComparison.Ordinal);
+        Assert.Contains($"id=\"settings-sound-title\" class=\"settings-section-title\">{title}</h3>", html, StringComparison.Ordinal);
         Assert.Contains("aria-labelledby=\"settings-haptic-title\"", html, StringComparison.Ordinal);
     }
 
@@ -57,16 +80,21 @@ public sealed class SettingsAchievementsRenderingTests
         await using var fixture = await SettingsFixture.CreateAsync(this);
         Assert.True(fixture.Preferences.GetSoundEffectsEnabled());
         Assert.True(fixture.Preferences.GetHapticFeedbackEnabled());
+        await fixture.InvokeSoundSettingsActionAsync("SetMusic", true);
+        Assert.True(fixture.Preferences.GetMusicEnabled());
         await fixture.InvokeSoundSettingsActionAsync("SetSoundEffects", false);
         Assert.False(fixture.Preferences.GetSoundEffectsEnabled());
         Assert.True(fixture.Preferences.GetHapticFeedbackEnabled());
+        Assert.True(fixture.Preferences.GetMusicEnabled());
 
         await fixture.InvokeSoundSettingsActionAsync("SetHapticFeedback", false);
         Assert.False(fixture.Preferences.GetHapticFeedbackEnabled());
         Assert.False(fixture.Preferences.GetSoundEffectsEnabled());
+        Assert.True(fixture.Preferences.GetMusicEnabled());
 
         await fixture.InvokeSoundSettingsActionAsync("ExecuteResetUiPreferences");
         Assert.True(fixture.Preferences.GetSoundEffectsEnabled());
+        Assert.False(fixture.Preferences.GetMusicEnabled());
     }
 
     private static string GetSubsectionHtml(string html)
@@ -1158,6 +1186,7 @@ public sealed class SettingsAchievementsRenderingTests
         private NumericKeypadLayout _keypad = NumericKeypadLayout.Numpad;
         private bool _haptic = true;
         private bool _sound = true;
+        private bool _music;
         private PracticeTimeSetting _timeSetting = PracticeTimeSetting.Standard;
         private readonly Dictionary<ArithmeticOperation, bool> _ops = new();
 
@@ -1175,6 +1204,8 @@ public sealed class SettingsAchievementsRenderingTests
         public void SetHapticFeedbackEnabled(bool enabled) => _haptic = enabled;
         public bool GetSoundEffectsEnabled() => _sound;
         public void SetSoundEffectsEnabled(bool enabled) => _sound = enabled;
+        public bool GetMusicEnabled() => _music;
+        public void SetMusicEnabled(bool enabled) => _music = enabled;
         public bool GetOperationEnabled(ArithmeticOperation operation) => _ops.GetValueOrDefault(operation, true);
         public void SetOperationEnabled(ArithmeticOperation operation, bool enabled) => _ops[operation] = enabled;
         public IReadOnlyList<ArithmeticOperation> GetEnabledOperations() =>
@@ -1186,6 +1217,7 @@ public sealed class SettingsAchievementsRenderingTests
         public void ResetAllPreferences()
         {
             _sound = true;
+            _music = false;
             _ops.Clear();
             _cyberDefense = true;
             _tutorialCompleted = false;

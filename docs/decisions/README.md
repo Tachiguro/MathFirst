@@ -51,4 +51,5 @@ Every ADR must contain the following sections:
 | [ADR-0012](ADR-0012-cumulative-operation-unlock-progression-and-monotonic-curriculum-stage.md) | Cumulative Operation Unlock Progression and Monotonic Curriculum Stage | Accepted (§3 superseded by ADR-0013) | 2026-10-07 |
 | [ADR-0013](ADR-0013-d10-proficiency-gated-operation-unlock.md) | D10 Proficiency-Gated Operation Unlock | Accepted | 2026-10-30 |
 | [ADR-0014](ADR-0014-incremental-addition-operand-frontier.md) | Incremental Addition Operand Frontier | Accepted | 2026-10-31 |
+| [ADR-0015](ADR-0015-adaptive-combat-audio.md) | Adaptive Combat Audio | Proposed | 2026-12-10 |
 
