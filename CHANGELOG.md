@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Issue #157 Native apksigner certificate-output compatibility
+
+- **Fixed**: Updated `AndroidApkValidator.VerifyApkSignatureAndExtractSigner` to parse Android build-tools `37.0.0` scheme-prefixed single-signer `apksigner` certificate output (`V3.0 Signer:`, `V2 Signer:`, `V1 Signer:`) alongside legacy numbered `Signer #1` output, while preserving cryptographic verification, single-signer enforcement, exact 64-hexadecimal certificate SHA-256 matching, consistent prefix binding, exclusion of Source Stamp / public-key / SHA-1 / MD5 digests, existing development-debug signer classification, and fail-closed rejection of unsupported multi-record (`v3.1`/`v3.2`/SDK-range), conflicting, or malformed outputs. Production/distributable AAB validation is unchanged. [APK validation contract](docs/BUILD_AND_RELEASE.md#i-offline-local-apk-validation-scriptsvalidate-android-apkps1) · [Regression coverage and limits](docs/TESTING.md#53-issue-157-native-apksigner-certificate-output-compatibility)
+
 ### Issue #145 Adaptive Cyber Defense Audio
 
 - Added quiet, evolving combat music with a boss variation and a short victory phrase. Music starts Off and can be enabled in the localized Audio & Feedback section, alongside independent sound effects and haptics.

@@ -1,5 +1,6 @@
 namespace MathFirst.ReleaseTool;
 
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -12,6 +13,18 @@ public sealed class AndroidApkValidator(
     private static readonly Regex FullShaPattern = new("^[0-9a-fA-F]{40}$", RegexOptions.CultureInvariant);
     private static readonly Regex Sha256Pattern = new("^[0-9a-fA-F]{64}$", RegexOptions.CultureInvariant);
     private static readonly Regex DexPattern = new(@"^classes(?:\d+)?\.dex$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex SignerCountHeaderPattern = new(@"^Number[ \t]+of[ \t]+signers:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex SignerCountLinePattern = new(@"^Number[ \t]+of[ \t]+signers:[ \t]*(\d+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex VerifiedSchemeLinePattern = new(
+        @"^Verified[ \t]+using[ \t]+(v\d+(?:\.\d+)?)[ \t]+scheme\b[^:]*:[ \t]*(true|false)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex CertificateAttributeLinePattern = new(
+        @"^(?:(?<prefix>.+?)[ \t]+)?(?<attr>certificate[ \t]+DN|certificate[ \t]+SHA-256[ \t]+digest|certificate[ \t]+SHA-1[ \t]+digest|certificate[ \t]+MD5[ \t]+digest|key[ \t]+algorithm|key[ \t]+size[ \t]+\(bits\)|public[ \t]+key[ \t]+SHA-256[ \t]+digest|public[ \t]+key[ \t]+SHA-1[ \t]+digest|public[ \t]+key[ \t]+MD5[ \t]+digest):(?<value>.*)$",
+        RegexOptions.CultureInvariant);
+    private static readonly Regex UnrecognizedCertificateLinePattern = new(
+        @"\bcertificate[ \t]+(?:DN|SHA-256[ \t]+digest)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex HorizontalWhitespacePattern = new(@"[ \t]+", RegexOptions.CultureInvariant);
 
     private readonly IValidationToolLocator tools = toolLocator ?? new DefaultValidationToolLocator();
 
@@ -519,18 +532,129 @@ public sealed class AndroidApkValidator(
 
         var output = result.StandardOutput;
         if (output.Contains("DOES NOT VERIFY", StringComparison.OrdinalIgnoreCase) ||
-            !output.Contains("Verifies", StringComparison.OrdinalIgnoreCase))
+            result.StandardError.Contains("DOES NOT VERIFY", StringComparison.OrdinalIgnoreCase))
         {
             throw new ReleaseToolException("apksigner verification failed: APK does not verify.");
         }
 
-        var signersCountMatch = Regex.Match(output, @"Number of signers:\s*(\d+)", RegexOptions.CultureInvariant);
-        if (!signersCountMatch.Success)
+        var lines = output.Split(["\r\n", "\n"], StringSplitOptions.None);
+        var hasVerifiesMarker = false;
+        var signerCountLines = new List<string>();
+        var verifiedSchemes = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var seenApkSignerPrefixes = new HashSet<string>(StringComparer.Ordinal);
+        var unsupportedSignerPrefixes = new List<string>();
+        var dnRecords = new List<(string Prefix, string Value)>();
+        var sha256Records = new List<(string Prefix, string Value)>();
+
+        foreach (var rawLine in lines)
+        {
+            var trimmedLine = rawLine.Trim(' ', '\t');
+            if (trimmedLine.Length == 0)
+            {
+                continue;
+            }
+
+            if (trimmedLine.StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ReleaseToolException("apksigner verification failed: APK does not verify.");
+            }
+
+            if (trimmedLine.Equals("Verifies", StringComparison.OrdinalIgnoreCase))
+            {
+                hasVerifiesMarker = true;
+                continue;
+            }
+
+            if (trimmedLine.StartsWith("WARNING:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (SignerCountHeaderPattern.IsMatch(trimmedLine))
+            {
+                signerCountLines.Add(trimmedLine);
+                continue;
+            }
+
+            if (trimmedLine.StartsWith("Verified using ", StringComparison.OrdinalIgnoreCase))
+            {
+                var schemeMatch = VerifiedSchemeLinePattern.Match(trimmedLine);
+                if (!schemeMatch.Success)
+                {
+                    throw new ReleaseToolException(
+                        "apksigner verification failed: malformed signature scheme verification output.");
+                }
+
+                var scheme = schemeMatch.Groups[1].Value.ToLowerInvariant();
+                var verified = bool.Parse(schemeMatch.Groups[2].Value);
+                if (!verifiedSchemes.TryAdd(scheme, verified))
+                {
+                    throw new ReleaseToolException(
+                        $"apksigner verification failed: duplicate or conflicting verification status for signature scheme '{scheme}'.");
+                }
+
+                continue;
+            }
+
+            var attrMatch = CertificateAttributeLinePattern.Match(trimmedLine);
+            if (!attrMatch.Success)
+            {
+                if (UnrecognizedCertificateLinePattern.IsMatch(trimmedLine))
+                {
+                    unsupportedSignerPrefixes.Add(trimmedLine);
+                }
+
+                continue;
+            }
+
+            var normalizedPrefix = NormalizeHorizontalWhitespace(attrMatch.Groups["prefix"].Value);
+            if (IsSourceStampPrefix(normalizedPrefix))
+            {
+                continue;
+            }
+
+            if (!IsSupportedSingleApkSignerPrefix(normalizedPrefix))
+            {
+                unsupportedSignerPrefixes.Add(normalizedPrefix);
+                continue;
+            }
+
+            seenApkSignerPrefixes.Add(normalizedPrefix);
+            var normalizedAttr = NormalizeHorizontalWhitespace(attrMatch.Groups["attr"].Value);
+            var attrValue = attrMatch.Groups["value"].Value;
+
+            if (string.Equals(normalizedAttr, "certificate DN", StringComparison.Ordinal))
+            {
+                dnRecords.Add((normalizedPrefix, attrValue));
+            }
+            else if (string.Equals(normalizedAttr, "certificate SHA-256 digest", StringComparison.Ordinal))
+            {
+                sha256Records.Add((normalizedPrefix, attrValue));
+            }
+        }
+
+        if (!hasVerifiesMarker)
+        {
+            throw new ReleaseToolException("apksigner verification failed: APK does not verify.");
+        }
+
+        if (signerCountLines.Count == 0)
         {
             throw new ReleaseToolException("apksigner verification failed: could not determine number of signers.");
         }
 
-        var signersCount = int.Parse(signersCountMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        if (signerCountLines.Count > 1)
+        {
+            throw new ReleaseToolException("apksigner verification failed: ambiguous or conflicting signer count.");
+        }
+
+        var signersCountMatch = SignerCountLinePattern.Match(signerCountLines[0]);
+        if (!signersCountMatch.Success ||
+            !int.TryParse(signersCountMatch.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var signersCount))
+        {
+            throw new ReleaseToolException("apksigner verification failed: could not determine number of signers.");
+        }
+
         if (signersCount == 0)
         {
             throw new ReleaseToolException("apksigner verification failed: no signers found.");
@@ -541,19 +665,57 @@ public sealed class AndroidApkValidator(
             throw new ReleaseToolException($"V1 tester release policy requires exactly one signer certificate, but found {signersCount}.");
         }
 
-        var dnMatch = Regex.Match(output, @"Signer #1 certificate DN:\s*(.+)", RegexOptions.CultureInvariant);
-        if (!dnMatch.Success || string.IsNullOrWhiteSpace(dnMatch.Groups[1].Value))
+        ValidateVerifiedSignatureSchemes(verifiedSchemes);
+
+        if (unsupportedSignerPrefixes.Count > 0)
+        {
+            throw new ReleaseToolException(
+                $"apksigner verification failed: unsupported or unexpected signer certificate output '{unsupportedSignerPrefixes[0]}'.");
+        }
+
+        if (seenApkSignerPrefixes.Count > 1)
+        {
+            throw new ReleaseToolException(
+                "apksigner verification failed: conflicting or mixed signer certificate records found.");
+        }
+
+        if (dnRecords.Count == 0)
         {
             throw new ReleaseToolException("apksigner verification failed: could not parse signer certificate distinguished name.");
         }
-        var dn = dnMatch.Groups[1].Value.Trim();
 
-        var sha256Match = Regex.Match(output, @"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]{64})", RegexOptions.CultureInvariant);
-        if (!sha256Match.Success)
+        if (dnRecords.Count > 1)
+        {
+            throw new ReleaseToolException(
+                "apksigner verification failed: conflicting or multiple signer certificate distinguished name records found.");
+        }
+
+        var (signerPrefix, rawDn) = dnRecords[0];
+        var dn = rawDn.Trim(' ', '\t');
+        if (string.IsNullOrWhiteSpace(dn) || dn.Any(char.IsControl))
+        {
+            throw new ReleaseToolException("apksigner verification failed: could not parse signer certificate distinguished name.");
+        }
+
+        if (sha256Records.Count == 0)
         {
             throw new ReleaseToolException("apksigner verification failed: could not parse valid SHA-256 certificate digest.");
         }
-        var sha256 = sha256Match.Groups[1].Value.ToLowerInvariant();
+
+        if (sha256Records.Count > 1)
+        {
+            throw new ReleaseToolException(
+                "apksigner verification failed: conflicting or multiple signer certificate SHA-256 digest records found.");
+        }
+
+        var trimmedSha256 = sha256Records[0].Value.Trim(' ', '\t');
+        if (!Sha256Pattern.IsMatch(trimmedSha256))
+        {
+            throw new ReleaseToolException("apksigner verification failed: could not parse valid SHA-256 certificate digest.");
+        }
+
+        ValidateSignerPrefixMatchesVerifiedSchemes(signerPrefix, verifiedSchemes);
+        var sha256 = trimmedSha256.ToLowerInvariant();
 
         var isDebug = dn.Contains("Android Debug", StringComparison.OrdinalIgnoreCase) ||
                       dn.Contains("CN=Android Debug", StringComparison.OrdinalIgnoreCase) ||
@@ -565,6 +727,64 @@ public sealed class AndroidApkValidator(
         }
 
         return new SignerInfo(sha256, dn, dn, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, isDebug);
+    }
+
+    private static string NormalizeHorizontalWhitespace(string value) =>
+        HorizontalWhitespacePattern.Replace(value.Trim(' ', '\t'), " ");
+
+    private static bool IsSourceStampPrefix(string normalizedPrefix) =>
+        normalizedPrefix is "Source Stamp Signer" or "Source Stamp Signer:";
+
+    private static bool IsSupportedSingleApkSignerPrefix(string normalizedPrefix) =>
+        normalizedPrefix is "Signer #1" or "V3.0 Signer:" or "V2 Signer:" or "V1 Signer:";
+
+    private static void ValidateVerifiedSignatureSchemes(IReadOnlyDictionary<string, bool> verifiedSchemes)
+    {
+        if (verifiedSchemes.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var (scheme, isVerified) in verifiedSchemes)
+        {
+            if (isVerified && scheme is not ("v1" or "v2" or "v3" or "v4"))
+            {
+                throw new ReleaseToolException(
+                    $"apksigner verification failed: unsupported signature scheme '{scheme}' is active.");
+            }
+        }
+
+        var verifiedAnySupportedBaseScheme =
+            (verifiedSchemes.TryGetValue("v1", out var v1) && v1) ||
+            (verifiedSchemes.TryGetValue("v2", out var v2) && v2) ||
+            (verifiedSchemes.TryGetValue("v3", out var v3) && v3);
+
+        if (!verifiedAnySupportedBaseScheme)
+        {
+            throw new ReleaseToolException(
+                "apksigner verification failed: APK did not verify with a supported signature scheme (v1/v2/v3).");
+        }
+    }
+
+    private static void ValidateSignerPrefixMatchesVerifiedSchemes(
+        string signerPrefix,
+        IReadOnlyDictionary<string, bool> verifiedSchemes)
+    {
+        var requiredScheme = signerPrefix switch
+        {
+            "V3.0 Signer:" => "v3",
+            "V2 Signer:" => "v2",
+            "V1 Signer:" => "v1",
+            _ => null
+        };
+
+        if (requiredScheme is not null &&
+            verifiedSchemes.TryGetValue(requiredScheme, out var isVerified) &&
+            !isVerified)
+        {
+            throw new ReleaseToolException(
+                $"apksigner verification failed: signer label '{signerPrefix}' contradicts verified signature scheme '{requiredScheme}'.");
+        }
     }
 
     private static string ComputeSha256(string path)

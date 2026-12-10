@@ -56,6 +56,51 @@ public sealed class TesterApkWorkflowIntegrationTests
     }
 
     [Fact]
+    public void AndroidPackageCommand_Execute_Tester_EndToEndSuccess_WithNativeBuildTools37ApksignerOutput()
+    {
+        using var fixture = new OrchestrationTestFixture();
+        const string certSha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        const string pubKeySha256 = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+        fixture.ProcessRunner.ApksignerOutput = $"""
+            Verifies
+            Verified using v1 scheme (JAR signing): false
+            Verified using v2 scheme (APK Signature Scheme v2): true
+            Verified using v3 scheme (APK Signature Scheme v3): true
+            Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+            Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+            Verified using v4 scheme (APK Signature Scheme v4): false
+            Verified for SourceStamp: false
+            Number of signers: 1
+            V3.0 Signer: certificate DN: CN=Android Debug, O=Android, C=US
+            V3.0 Signer: certificate SHA-256 digest: {certSha256}
+            V3.0 Signer: certificate SHA-1 digest: 0123456789abcdef0123456789abcdef01234567
+            V3.0 Signer: certificate MD5 digest: 0123456789abcdef0123456789abcdef
+            V3.0 Signer: key algorithm: RSA
+            V3.0 Signer: key size (bits): 3072
+            V3.0 Signer: public key SHA-256 digest: {pubKeySha256}
+            V3.0 Signer: public key SHA-1 digest: fedcba9876543210fedcba9876543210fedcba98
+            V3.0 Signer: public key MD5 digest: fedcba9876543210fedcba9876543210
+            """;
+
+        var command = new AndroidPackageCommand(fixture.ProcessRunner);
+        var request = new PackageRequest(
+            ReleaseProfile.Tester,
+            FullSha,
+            new VersionOverrides(null, null),
+            null);
+
+        var finalDirectory = command.Execute(request, fixture.RepositoryRoot);
+
+        var expectedArtifactId = $"MathFirst-v1.0-b1-{FullSha[..12]}-tester-debug-signed";
+        var validationReceiptPath = Path.Combine(finalDirectory, $"{expectedArtifactId}.validation.json");
+        Assert.True(File.Exists(validationReceiptPath));
+        var receiptJson = File.ReadAllText(validationReceiptPath);
+        Assert.Contains(certSha256, receiptJson, StringComparison.Ordinal);
+        Assert.DoesNotContain(pubKeySha256, receiptJson, StringComparison.Ordinal);
+        Assert.Contains("\"development-debug\"", receiptJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AndroidPackageCommand_Execute_Tester_WithVersionOverrides_HonorsOverridesInEvidence()
     {
         using var fixture = new OrchestrationTestFixture(displayVersion: "2.5", buildNumber: 99);
