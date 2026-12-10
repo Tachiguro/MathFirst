@@ -216,7 +216,7 @@ MF-REL-001 contract, hygiene, and validation coverage enforces Android App Bundl
 1. **Manifest and Backup Policy Contracts (`AndroidPackagingContractTests`)**:
    - Asserts total absence of network permissions (`android.permission.INTERNET`, `android.permission.ACCESS_NETWORK_STATE`).
    - Asserts `android:allowBackup="true"`, `android:supportsRtl="true"`, and approved native icon references.
-   - Asserts canonical application ID `com.tachiguro.mathfirst`, display version `1.0`, build `1`, target framework `net10.0-android36.0`, and Android minimum SDK `24.0`.
+   - Asserts canonical application ID `com.tachiguro.mathfirst`, display version `1.0`, build `1`, target framework `net11.0-android37.0`, and Android minimum SDK `24.0`.
    - Asserts `.gitignore` contains explicit fail-closed ignore rules for keystores (`*.keystore`, `*.jks`, `*.p12`, `*.pfx`), secret configurations (`signing.properties`, `.env`), and release artifacts (`artifacts/`, `*.aab`, `*.apk`).
    - Asserts multi-generation backup rules: API 24–27 deny-all fallback across 9 storage domains, API 28–30 device-to-device-only for learner SQLite files (`mathfirst_learner.db`, `mathfirst_learner.db-wal`, `mathfirst_learner.db-shm`), and API 31+ deny-all cloud backup with device transfer restricted to learner SQLite files.
    - Asserts ADR-0006 architectural boundaries and terminology.
@@ -235,7 +235,7 @@ MF-REL-001 contract, hygiene, and validation coverage enforces Android App Bundl
    - Asserts `scripts/package-android-aab.ps1` and `scripts/validate-android-aab.ps1` are thin wrappers delegating to `MathFirst.ReleaseTool`.
 
 3. **Authoritative Offline AAB Validation Invariants (`AndroidAabValidationTests`)**:
-   - Asserts `AndroidAabValidator` rejects missing AAB/provenance files, malformed SHAs, malformed provenance JSON, schema version != 1, file name / size / hash mismatches, expected/commit SHA mismatches, dirty working trees, non-Release configurations, non-net10.0-android36.0 frameworks, incorrect SDK versions, and application ID mismatches.
+   - Asserts `AndroidAabValidator` rejects missing AAB/provenance files, malformed SHAs, malformed provenance JSON, schema version != 1, file name / size / hash mismatches, expected/commit SHA mismatches, dirty working trees, non-Release configurations, non-net11.0-android37.0 frameworks, incorrect SDK versions, and application ID mismatches.
    - Asserts `bundletool validate` failure rejection.
    - Asserts binary manifest validation: rejects wrong package ID, mismatched version name/code, min SDK != 24, target SDK != 36, `debuggable="true"`, declared `INTERNET` or `ACCESS_NETWORK_STATE`, `allowBackup != true`, or invalid backup rule resource references.
    - Asserts resource validation: rejects missing backup XML resources in bundle table or archive (`backup_rules.xml`, `xml-v28/backup_rules.xml`, `data_extraction_rules.xml`).
@@ -403,7 +403,7 @@ The forensic remediation following native V1 candidate rejection (`REAL_DEVICE_V
 MF-UX-005 establishes a dedicated, repeatable Tester APK workflow enabling local packaging, offline validation, and atomic evidence promotion of installable Android APKs alongside the existing AAB release pipeline across automated test suites in `MathFirst.Core.Tests`:
 
 1. **Tester APK Packaging Policy & Configuration Contracts (`TesterApkPackagingContractTests`)**:
-   - Asserts `ReleaseProfile.Tester` enforces `ApplicationId = com.tachiguro.mathfirst.tester`, `BuildClassification = Tester`, `MathFirstSourceCommit = <SHA>`, `Configuration = Release`, `TargetFramework = net10.0-android36.0`, and `AndroidKeyStore = false`.
+   - Asserts `ReleaseProfile.Tester` enforces `ApplicationId = com.tachiguro.mathfirst.tester`, `BuildClassification = Tester`, `MathFirstSourceCommit = <SHA>`, `Configuration = Release`, `TargetFramework = net11.0-android37.0`, and `AndroidKeyStore = false`.
    - Asserts branch policy accepts any clean attached non-`main` branch or clean synchronized `main`, requiring exact full 40-character commit SHA matching `HEAD`.
    - Asserts CLI rejects release keystore signing parameters (`--keystore-path`, `--key-alias`, `--store-pass-file`, `--key-pass-file`, `--expected-signer-sha256`) when packaging with `--profile Tester`.
    - Asserts deterministic artifact naming: `MathFirst-Tester-v{DisplayVersion}-b{BuildNumber}-{ShortCommit}-tester.apk`.

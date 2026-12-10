@@ -295,8 +295,9 @@ public sealed class AndroidApkValidationTests
     }
 
     [Theory]
-    [InlineData("21", "36")]
+    [InlineData("21", "37")]
     [InlineData("24", "35")]
+    [InlineData("24", "36")]
     public void Validator_RejectsInvalidSdkVersionsInProvenance(string minSdk, string targetSdk)
     {
         using var fixture = new ApkValidationTestFixture();
@@ -417,8 +418,9 @@ public sealed class AndroidApkValidationTests
     }
 
     [Theory]
-    [InlineData("21", "36")]
+    [InlineData("21", "37")]
     [InlineData("24", "35")]
+    [InlineData("24", "36")]
     public void Validator_RejectsSdkMismatchInManifest(string minSdk, string targetSdk)
     {
         using var fixture = new ApkValidationTestFixture();
@@ -724,13 +726,13 @@ public sealed class AndroidApkValidationTests
                     ReleaseConstants.Configuration,
                     ReleaseConstants.TargetFramework,
                     "24",
-                    "36",
+                    "37",
                     new VersionOverrides(null, null),
                     new Dictionary<string, string>(StringComparer.Ordinal)
                     {
-                        ["dotnetSdk"] = "10.0.401",
-                        ["msbuild"] = "17.12.0",
-                        ["androidNetSdk"] = "36.1.69"
+                        ["dotnetSdk"] = "11.0.101",
+                        ["msbuild"] = "18.12.4",
+                        ["androidNetSdk"] = "37.2.31"
                     }),
                 new ProvenanceSigning("development-debug", null, null),
                 DateTimeOffset.UtcNow);
@@ -757,7 +759,7 @@ public sealed class AndroidApkValidationTests
             string versionCode = "1",
             string versionName = "1.0",
             string minSdk = "24",
-            string targetSdk = "36",
+            string targetSdk = "37",
             string debuggable = "false",
             string? permission1 = null,
             string? permission2 = null,

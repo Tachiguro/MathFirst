@@ -20,7 +20,7 @@ public sealed class AabPackagingScriptValidationTests
         Assert.DoesNotContain("Configuration", properties);
         Assert.DoesNotContain("AllowDirty", properties);
         Assert.Equal("Release", ReleaseConstants.Configuration);
-        Assert.Equal("net10.0-android36.0", ReleaseConstants.TargetFramework);
+        Assert.Equal("net11.0-android37.0", ReleaseConstants.TargetFramework);
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public sealed class AabPackagingScriptValidationTests
         Assert.Equal("dotnet", invocation.FileName);
         Assert.Contains("msbuild", invocation.Arguments);
         Assert.Contains("-property:Configuration=Release", invocation.Arguments);
-        Assert.Contains("-property:TargetFramework=net10.0-android36.0", invocation.Arguments);
+        Assert.Contains("-property:TargetFramework=net11.0-android37.0", invocation.Arguments);
         Assert.Contains("-property:ApplicationDisplayVersion=2.3", invocation.Arguments);
         Assert.Contains("-property:ApplicationVersion=42", invocation.Arguments);
         Assert.Contains(invocation.Arguments, argument => argument.Contains("ApplicationTitle", StringComparison.Ordinal));
@@ -195,10 +195,10 @@ public sealed class AabPackagingScriptValidationTests
                 "ApplicationId": "com.tachiguro.mathfirst",
                 "ApplicationDisplayVersion": "1.0",
                 "ApplicationVersion": "1",
-                "TargetFramework": "net10.0-android36.0",
+                "TargetFramework": "net11.0-android37.0",
                 "SupportedOSPlatformVersion": "24.0",
-                "TargetPlatformVersion": "36.0",
-                "AndroidNETSdkVersion": "36.1.69"
+                "TargetPlatformVersion": "37.0",
+                "AndroidNETSdkVersion": "37.2.31"
               }
             }
             """;
@@ -390,7 +390,7 @@ public sealed class AabPackagingScriptValidationTests
         Assert.Contains("-p:AndroidKeyStore=true", invocation.Arguments);
         Assert.Contains("-p:AndroidPackageFormat=aab", invocation.Arguments);
         Assert.Contains("-f", invocation.Arguments);
-        Assert.Contains("net10.0-android36.0", invocation.Arguments);
+        Assert.Contains("net11.0-android37.0", invocation.Arguments);
         Assert.Contains("-c", invocation.Arguments);
         Assert.Contains("Release", invocation.Arguments);
     }
@@ -670,10 +670,10 @@ public sealed class AabPackagingScriptValidationTests
         Assert.Equal("source-candidate", root.GetProperty("source").GetProperty("classification").GetString());
         Assert.True(root.GetProperty("source").GetProperty("workingTreeClean").GetBoolean());
         Assert.Equal("Release", root.GetProperty("build").GetProperty("configuration").GetString());
-        Assert.Equal("net10.0-android36.0", root.GetProperty("build").GetProperty("targetFramework").GetString());
+        Assert.Equal("net11.0-android37.0", root.GetProperty("build").GetProperty("targetFramework").GetString());
         Assert.Equal("24.0", root.GetProperty("build").GetProperty("minSdk").GetString());
-        Assert.Equal("36.0", root.GetProperty("build").GetProperty("targetSdk").GetString());
-        Assert.Equal("10.0.401", root.GetProperty("build").GetProperty("toolVersions").GetProperty("dotnetSdk").GetString());
+        Assert.Equal("37.0", root.GetProperty("build").GetProperty("targetSdk").GetString());
+        Assert.Equal("11.0.101", root.GetProperty("build").GetProperty("toolVersions").GetProperty("dotnetSdk").GetString());
         Assert.Equal("development-debug", root.GetProperty("signing").GetProperty("state").GetString());
         Assert.Equal(DateTimeOffset.Parse("2026-09-11T10:00:00Z"), root.GetProperty("generatedAtUtc").GetDateTimeOffset());
     }
@@ -779,13 +779,13 @@ public sealed class AabPackagingScriptValidationTests
             "com.tachiguro.mathfirst",
             displayVersion,
             buildNumber,
-            "net10.0-android36.0",
+            "net11.0-android37.0",
             "24.0",
-            "36.0",
-            "36.1.69");
+            "37.0",
+            "37.2.31");
 
     private static ValidatedBuildMetadata CreateValidatedMetadata() =>
-        new("MathFirst", "com.tachiguro.mathfirst", "1.0", 1, "net10.0-android36.0", "24.0", "36.0");
+        new("MathFirst", "com.tachiguro.mathfirst", "1.0", 1, "net11.0-android37.0", "24.0", "37.0");
 
     private static ArtifactProvenance CreateProvenance() => AndroidPackageCommand.CreateProvenance(
         CreateRequest(),
@@ -794,7 +794,7 @@ public sealed class AabPackagingScriptValidationTests
         "MathFirst.aab",
         13,
         new string('b', 64),
-        new Dictionary<string, string>(StringComparer.Ordinal) { ["dotnetSdk"] = "10.0.401" },
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["dotnetSdk"] = "11.0.101" },
         null,
         DateTimeOffset.Parse("2026-09-11T10:00:00Z"));
 
@@ -808,7 +808,7 @@ public sealed class AabPackagingScriptValidationTests
             "MathFirst.aab",
             bytes.Length,
             Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["dotnetSdk"] = "10.0.401" },
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["dotnetSdk"] = "11.0.101" },
             null,
             DateTimeOffset.Parse("2026-09-11T10:00:00Z"));
     }

@@ -209,9 +209,9 @@ public sealed class AndroidApkValidator(
             throw new ReleaseToolException($"Provenance minSdk must be 24.0 or 24, got '{minSdk}'.");
         }
 
-        if (targetSdk != "36.0" && targetSdk != "36")
+        if (targetSdk != "37.0" && targetSdk != "37")
         {
-            throw new ReleaseToolException($"Provenance targetSdk must be 36.0 or 36, got '{targetSdk}'.");
+            throw new ReleaseToolException($"Provenance targetSdk must be 37.0 or 37, got '{targetSdk}'.");
         }
 
         if (!string.Equals(provenance.Application.Id, ReleaseConstants.TesterApplicationId, StringComparison.Ordinal))
@@ -377,9 +377,9 @@ public sealed class AndroidApkValidator(
             throw new ReleaseToolException("aapt2 dump xmltree did not expose manifest targetSdkVersion.");
         }
 
-        if (targetSdkMatch.Groups[1].Value != "36")
+        if (targetSdkMatch.Groups[1].Value != "37")
         {
-            throw new ReleaseToolException($"Manifest targetSdkVersion mismatch: expected '36', got '{targetSdkMatch.Groups[1].Value}'.");
+            throw new ReleaseToolException($"Manifest targetSdkVersion mismatch: expected '37', got '{targetSdkMatch.Groups[1].Value}'.");
         }
 
         // 5. Offline-First Network Permissions

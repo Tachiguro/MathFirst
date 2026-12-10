@@ -2,6 +2,8 @@
 
 This document provides operational context for current repository work.
 
+[Issue #154](https://github.com/Tachiguro/MathFirst/issues/154) tracks the .NET 11 and MAUI 11 migration and its exact-candidate validation.
+
 > [!IMPORTANT]
 > This document provides operational context only. **Live Git and GitHub repository state always takes precedence** over the contents of this file. Newly initialized sessions must inspect live state first (see [docs/NEW_CHAT_BOOTSTRAP.md](NEW_CHAT_BOOTSTRAP.md)).
 

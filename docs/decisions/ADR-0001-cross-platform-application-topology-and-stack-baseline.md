@@ -35,7 +35,7 @@ The shared Domain/Application core must not depend directly on:
 
 ### Language and runtime
 
-The shared language and runtime baseline is C# on .NET 10.
+The shared language and runtime baseline is C# on .NET 11.
 
 ### Platform hosts
 
@@ -64,7 +64,7 @@ Native .NET MAUI presentation remains a controlled future fallback if MAUI Blazo
 
 - Blazor WebAssembly has initial payload and startup characteristics that require representative measurement.
 - MAUI Blazor Hybrid depends on a WebView-backed presentation host.
-- MAUI's support lifecycle may require framework upgrades more frequently than the .NET 10 LTS lifecycle.
+- MAUI's support lifecycle may require framework upgrades more frequently than the .NET runtime lifecycle.
 - Each host requires platform-specific adapters and corresponding integration tests.
 - Browser persistence has durability and lifecycle limitations that must be handled explicitly.
 - Native input, focus, lifecycle, and timing behavior cannot be inferred from component tests and requires real platform validation.

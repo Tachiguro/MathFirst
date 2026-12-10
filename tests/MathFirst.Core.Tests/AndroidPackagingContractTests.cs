@@ -64,9 +64,9 @@ public sealed class AndroidPackagingContractTests
         Assert.Equal("1.0", GetProperty(project, "ApplicationDisplayVersion"));
         Assert.Equal("1", GetProperty(project, "ApplicationVersion"));
         Assert.Equal(
-            ["net10.0-windows10.0.19041.0", "net10.0-android36.0"],
+            ["net11.0-windows10.0.19041.0", "net11.0-android37.0"],
             targetFrameworks);
-        Assert.DoesNotContain("net10.0-android", targetFrameworks);
+        Assert.DoesNotContain("net11.0-android", targetFrameworks);
 
         var androidSupportedOs = project.Descendants("SupportedOSPlatformVersion")
             .Single(element => element.Attribute("Condition")!.Value.Contains("android", StringComparison.Ordinal))
@@ -172,7 +172,7 @@ public sealed class AndroidPackagingContractTests
         var adr = File.ReadAllText(GetRepositoryPath(
             "docs", "decisions", "ADR-0006-android-packaging-signing-and-manifest-release-security.md"));
 
-        Assert.Contains("`net10.0-android36.0`", adr, StringComparison.Ordinal);
+        Assert.Contains("`net11.0-android37.0`", adr, StringComparison.Ordinal);
         Assert.Contains("API 24–27", adr, StringComparison.Ordinal);
         Assert.Contains("API 28–30", adr, StringComparison.Ordinal);
         Assert.Contains("API 31+", adr, StringComparison.Ordinal);

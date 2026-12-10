@@ -192,7 +192,7 @@ public sealed class AndroidAabValidationTests
     }
 
     [Theory]
-    [InlineData("21.0", "36.0")]
+    [InlineData("21.0", "37.0")]
     [InlineData("24.0", "35.0")]
     public void Validator_RejectsInvalidProvenanceSdkValues(string minSdk, string targetSdk)
     {
@@ -235,17 +235,18 @@ public sealed class AndroidAabValidationTests
     }
 
     [Theory]
-    [InlineData("com.other.app", "1.0", "1", "24", "36", "false", null, null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
-    [InlineData("com.tachiguro.mathfirst", "2.0", "1", "24", "36", "false", null, null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
-    [InlineData("com.tachiguro.mathfirst", "1.0", "2", "24", "36", "false", null, null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
-    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "21", "36", "false", null, null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
+    [InlineData("com.other.app", "1.0", "1", "24", "37", "false", null, null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
+    [InlineData("com.tachiguro.mathfirst", "2.0", "1", "24", "37", "false", null, null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
+    [InlineData("com.tachiguro.mathfirst", "1.0", "2", "24", "37", "false", null, null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
+    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "21", "37", "false", null, null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
     [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "35", "false", null, null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
-    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "36", "true", null, null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
-    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "36", "false", "android.permission.INTERNET", null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
-    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "36", "false", null, "android.permission.ACCESS_NETWORK_STATE", "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
-    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "36", "false", null, null, "false", "@xml/backup_rules", "@xml/data_extraction_rules")]
-    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "36", "false", null, null, "true", "@xml/wrong_rules", "@xml/data_extraction_rules")]
-    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "36", "false", null, null, "true", "@xml/backup_rules", "@xml/wrong_rules")]
+    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "36", "false", null, null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
+    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "37", "true", null, null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
+    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "37", "false", "android.permission.INTERNET", null, "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
+    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "37", "false", null, "android.permission.ACCESS_NETWORK_STATE", "true", "@xml/backup_rules", "@xml/data_extraction_rules")]
+    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "37", "false", null, null, "false", "@xml/backup_rules", "@xml/data_extraction_rules")]
+    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "37", "false", null, null, "true", "@xml/wrong_rules", "@xml/data_extraction_rules")]
+    [InlineData("com.tachiguro.mathfirst", "1.0", "1", "24", "37", "false", null, null, "true", "@xml/backup_rules", "@xml/wrong_rules")]
     public void Validator_RejectsInvalidBinaryManifestProperties(
         string packageId,
         string versionName,
@@ -602,16 +603,16 @@ public sealed class AndroidAabValidationTests
                 "ApplicationId": "com.tachiguro.mathfirst",
                 "ApplicationDisplayVersion": "1.0",
                 "ApplicationVersion": "1",
-                "TargetFramework": "net10.0-android36.0",
+                "TargetFramework": "net11.0-android37.0",
                 "SupportedOSPlatformVersion": "24.0",
-                "TargetPlatformVersion": "36.0",
-                "AndroidNETSdkVersion": "36.1.69"
+                "TargetPlatformVersion": "37.0",
+                "AndroidNETSdkVersion": "37.2.31"
               }
             }
             """;
         fixture.ProcessRunner.SetPrefixResult("dotnet msbuild", new ProcessResult(0, metadataJson, ""));
-        fixture.ConfigureProcess("dotnet", ["--version"], exitCode: 0, standardOutput: "10.0.401\n");
-        fixture.ConfigureProcess("dotnet", ["msbuild", "-version", "-nologo"], exitCode: 0, standardOutput: "17.12.0\n");
+        fixture.ConfigureProcess("dotnet", ["--version"], exitCode: 0, standardOutput: "11.0.101\n");
+        fixture.ConfigureProcess("dotnet", ["msbuild", "-version", "-nologo"], exitCode: 0, standardOutput: "18.12.4\n");
 
         // Custom publish handler that creates published AAB
         fixture.ProcessRunner.OnPublish = (publishInvocation) =>
@@ -663,16 +664,16 @@ public sealed class AndroidAabValidationTests
                 "ApplicationId": "com.tachiguro.mathfirst",
                 "ApplicationDisplayVersion": "1.0",
                 "ApplicationVersion": "1",
-                "TargetFramework": "net10.0-android36.0",
+                "TargetFramework": "net11.0-android37.0",
                 "SupportedOSPlatformVersion": "24.0",
-                "TargetPlatformVersion": "36.0",
-                "AndroidNETSdkVersion": "36.1.69"
+                "TargetPlatformVersion": "37.0",
+                "AndroidNETSdkVersion": "37.2.31"
               }
             }
             """;
         fixture.ProcessRunner.SetPrefixResult("dotnet msbuild", new ProcessResult(0, metadataJson, ""));
-        fixture.ConfigureProcess("dotnet", ["--version"], exitCode: 0, standardOutput: "10.0.401\n");
-        fixture.ConfigureProcess("dotnet", ["msbuild", "-version", "-nologo"], exitCode: 0, standardOutput: "17.12.0\n");
+        fixture.ConfigureProcess("dotnet", ["--version"], exitCode: 0, standardOutput: "11.0.101\n");
+        fixture.ConfigureProcess("dotnet", ["msbuild", "-version", "-nologo"], exitCode: 0, standardOutput: "18.12.4\n");
 
         // Custom publish handler that creates both signed AAB and unsigned intermediate
         fixture.ProcessRunner.OnPublish = (publishInvocation) =>
@@ -755,16 +756,16 @@ public sealed class AndroidAabValidationTests
                     "ApplicationId": "com.tachiguro.mathfirst",
                     "ApplicationDisplayVersion": "1.0",
                     "ApplicationVersion": "1",
-                    "TargetFramework": "net10.0-android36.0",
+                    "TargetFramework": "net11.0-android37.0",
                     "SupportedOSPlatformVersion": "24.0",
-                    "TargetPlatformVersion": "36.0",
-                    "AndroidNETSdkVersion": "36.1.69"
+                    "TargetPlatformVersion": "37.0",
+                    "AndroidNETSdkVersion": "37.2.31"
                   }
                 }
                 """;
             fixture.ProcessRunner.SetPrefixResult("dotnet msbuild", new ProcessResult(0, metadataJson, ""));
-            fixture.ConfigureProcess("dotnet", ["--version"], exitCode: 0, standardOutput: "10.0.401\n");
-            fixture.ConfigureProcess("dotnet", ["msbuild", "-version", "-nologo"], exitCode: 0, standardOutput: "17.12.0\n");
+            fixture.ConfigureProcess("dotnet", ["--version"], exitCode: 0, standardOutput: "11.0.101\n");
+            fixture.ConfigureProcess("dotnet", ["msbuild", "-version", "-nologo"], exitCode: 0, standardOutput: "18.12.4\n");
 
             // Custom publish handler that creates both signed AAB and unsigned intermediate
             fixture.ProcessRunner.OnPublish = (publishInvocation) =>
@@ -861,8 +862,8 @@ public sealed class AndroidAabValidationTests
                 new ProvenanceArtifact(Path.GetFileName(AabPath), "source-candidate-debug-signed", aabBytes.Length, aabSha),
                 new ProvenanceApplication("com.tachiguro.mathfirst", "1.0", 1),
                 new ProvenanceSource(FullSha, FullSha, TestCandidateBranch, "source-candidate", true),
-                new ProvenanceBuild("Release", "net10.0-android36.0", "24.0", "36.0", new VersionOverrides(null, null),
-                    new Dictionary<string, string>(StringComparer.Ordinal) { ["dotnetSdk"] = "10.0.401" }),
+                new ProvenanceBuild("Release", "net11.0-android37.0", "24.0", "37.0", new VersionOverrides(null, null),
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["dotnetSdk"] = "11.0.101" }),
                 new ProvenanceSigning("development-debug", null, null),
                 DateTimeOffset.UtcNow);
         }
@@ -949,7 +950,7 @@ public sealed class AndroidAabValidationTests
             string versionName = "1.0",
             string versionCode = "1",
             string minSdk = "24",
-            string targetSdk = "36",
+            string targetSdk = "37",
             string debuggable = "false",
             string? permission1 = null,
             string? permission2 = null,
@@ -1122,7 +1123,7 @@ public sealed class AndroidAabValidationTests
             {
                 return new ProcessResult(0, """
                     <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.tachiguro.mathfirst" android:versionCode="1" android:versionName="1.0">
-                      <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
+                      <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="37" />
                       <application android:allowBackup="true" android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules" android:debuggable="false">
                       </application>
                     </manifest>

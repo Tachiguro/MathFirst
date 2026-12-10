@@ -433,11 +433,11 @@ public sealed class TesterDistributionValidationTests
             new(FullSha, FullSha, "feat/mf-rel-002-tester-distribution-release-hardening", "source-candidate", true),
             new(
                 "Release",
-                "net10.0-android36.0",
+                "net11.0-android37.0",
                 "24.0",
-                "36.0",
+                "37.0",
                 new(null, null),
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["dotnetSdk"] = "10.0.401" }),
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["dotnetSdk"] = "11.0.101" }),
             new("development-debug", null, null),
             DateTimeOffset.Parse("2026-09-12T08:00:00Z"));
 
