@@ -102,6 +102,187 @@ public sealed class AudioMvpPlaybackTests
         Assert.True(playback.IsClosed);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CoalescedMusicOffOnCancelsActiveOrPendingVictoryAndPreservesTheCue(bool renderVictory)
+    {
+        using var output = new ControlledOutput();
+        using var driver = new CyberDefenseAudioDriver(output);
+        using var referenceOutput = new ControlledOutput();
+        using var referenceDriver = new CyberDefenseAudioDriver(referenceOutput);
+        driver.SetMusic(CyberDefenseMusicScene.Boss);
+        referenceDriver.SetMusic(CyberDefenseMusicScene.Boss);
+        var playback = (await output.NextAsync()).Playback;
+        var reference = (await referenceOutput.NextAsync()).Playback;
+        for (int i = 0; i < 10; i++) Assert.Equal(Render(reference), Render(playback));
+
+        using var cue = driver.Start(CyberDefenseSoundCue.BossDefeat);
+        using var referenceCue = referenceDriver.Start(CyberDefenseSoundCue.BossDefeat);
+        long oldQueue = playback.QueueRevision;
+        long revision = driver.InterruptionRevision;
+        driver.PlayVictory(revision);
+        if (renderVictory)
+            Assert.False(Render(reference).SequenceEqual(Render(playback)));
+
+        driver.SetMusic(null);
+        driver.SetMusic(CyberDefenseMusicScene.Boss);
+
+        // The reference observes Off without advancing the cue or music sample clock.
+        referenceDriver.SetMusic(null);
+        Render(reference, 0);
+        referenceDriver.SetMusic(CyberDefenseMusicScene.Boss);
+        var pendingBuffer = new short[CyberDefensePcmPlayback.BlockFrames];
+        Array.Fill(pendingBuffer, short.MinValue);
+        Assert.False(playback.TryRender(pendingBuffer, pendingBuffer.Length, oldQueue));
+        Assert.All(pendingBuffer, sample => Assert.Equal(short.MinValue, sample));
+
+        short[] actual = Render(playback);
+        Assert.Equal(Render(reference), actual);
+        short[] effect = CyberDefenseSoundClip.Synthesize(CyberDefenseSoundCue.BossDefeat);
+        int cueOffset = renderVictory ? actual.Length : 0;
+        Assert.Equal(effect[cueOffset..(cueOffset + 32)], actual[..32]);
+        Assert.InRange(actual.Max(sample => Math.Abs((int)sample)), 1, 24_000);
+        Assert.Equal(1, output.Starts);
+
+        driver.PlayVictory(revision);
+        short[] freshVictory = Render(playback);
+        Assert.False(Render(reference).SequenceEqual(freshVictory));
+        Assert.InRange(freshVictory.Max(sample => Math.Abs((int)sample)), 1, 24_000);
+    }
+
+    [Fact]
+    public async Task StableNativeMusicModeSerializesBothFocusTransitionsWithoutAudioReplay()
+    {
+        using var output = new ControlledOutput(requiresStableMusicMode: true);
+        using var driver = new CyberDefenseAudioDriver(output);
+        using var referenceOutput = new ControlledOutput();
+        using var referenceDriver = new CyberDefenseAudioDriver(referenceOutput);
+        using var cue = driver.Start(CyberDefenseSoundCue.BossDefeat);
+        using var referenceCue = referenceDriver.Start(CyberDefenseSoundCue.BossDefeat);
+        short[] effect = CyberDefenseSoundClip.Synthesize(CyberDefenseSoundCue.BossDefeat);
+        var owner = await output.NextAsync();
+        var reference = (await referenceOutput.NextAsync()).Playback;
+        Assert.False(owner.MusicMode);
+        Assert.Equal(Render(reference), Render(owner.Playback));
+        long revision = driver.InterruptionRevision;
+        int cueOffset = CyberDefensePcmPlayback.BlockFrames;
+
+        for (int i = 0; i < 4; i++)
+        {
+            driver.SetMusic(CyberDefenseMusicScene.Normal);
+            referenceDriver.SetMusic(CyberDefenseMusicScene.Normal);
+            Assert.True(owner.Playback.IsClosed);
+            Assert.Equal(2 * i + 1, output.Starts);
+            var retiredCueOwner = owner;
+            retiredCueOwner.Release();
+            var musicOwner = await output.NextAsync();
+            Assert.True(musicOwner.MusicMode);
+            retiredCueOwner.Playback.Interrupt();
+            Assert.False(musicOwner.Playback.IsClosed);
+            Assert.Equal(revision, driver.InterruptionRevision);
+            Assert.Equal(Render(reference), Render(musicOwner.Playback));
+            cueOffset += CyberDefensePcmPlayback.BlockFrames;
+
+            driver.SetMusic(CyberDefenseMusicScene.Boss);
+            referenceDriver.SetMusic(CyberDefenseMusicScene.Boss);
+            Assert.False(musicOwner.Playback.IsClosed);
+            Assert.Equal(2 * i + 2, output.Starts);
+            driver.PlayVictory(revision);
+            Assert.False(Render(reference).SequenceEqual(Render(musicOwner.Playback)));
+            cueOffset += CyberDefensePcmPlayback.BlockFrames;
+
+            driver.SetMusic(null);
+            referenceDriver.SetMusic(null);
+            Assert.True(musicOwner.Playback.IsClosed);
+            Assert.Equal(2 * i + 2, output.Starts);
+            musicOwner.Release();
+            owner = await output.NextAsync();
+            Assert.False(owner.MusicMode);
+            musicOwner.Playback.Interrupt();
+            Assert.False(owner.Playback.IsClosed);
+            Assert.Equal(revision, driver.InterruptionRevision);
+            short[] effectOnly = Render(owner.Playback);
+            Assert.Equal(Render(reference), effectOnly);
+            Assert.Equal(effect[cueOffset..(cueOffset + effectOnly.Length)], effectOnly);
+            cueOffset += effectOnly.Length;
+        }
+
+        Assert.Equal(9, output.Starts);
+        Assert.Equal(1, output.MaximumActive);
+        owner.Release();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task StableNativeMusicModeFailsClosedIfReplacementFocusIsDeniedOrLost(bool initiallyMusic,
+        bool focusLost)
+    {
+        using var output = new ControlledOutput(requiresStableMusicMode: true);
+        using var driver = new CyberDefenseAudioDriver(output);
+        if (initiallyMusic) driver.SetMusic(CyberDefenseMusicScene.Boss);
+        using var cue = driver.Start(CyberDefenseSoundCue.BossDefeat);
+        var first = await output.NextAsync();
+        Assert.Equal(initiallyMusic, first.MusicMode);
+        long revision = driver.InterruptionRevision;
+        if (initiallyMusic) driver.PlayVictory(revision);
+        Render(first.Playback);
+
+        driver.SetMusic(initiallyMusic ? null : CyberDefenseMusicScene.Boss);
+        Assert.True(first.Playback.IsClosed);
+        first.Release();
+        var replacement = await output.NextAsync();
+        Assert.NotEqual(initiallyMusic, replacement.MusicMode);
+        if (focusLost) replacement.Playback.Interrupt();
+        replacement.Release(); // A denied focus request returns without rendering.
+        Assert.True(SpinWait.SpinUntil(() => replacement.Playback.IsClosed, TimeSpan.FromSeconds(10)));
+        Assert.NotEqual(revision, driver.InterruptionRevision);
+        Assert.Null(driver.Start(CyberDefenseSoundCue.BossDefeat, revision));
+        driver.PlayVictory(revision);
+        Assert.Equal(2, output.Starts);
+
+        using var freshCue = driver.Start(CyberDefenseSoundCue.Damage);
+        var fresh = await output.NextAsync();
+        Assert.False(fresh.MusicMode);
+        first.Playback.Interrupt();
+        replacement.Playback.Interrupt();
+        Assert.Equal(CyberDefenseSoundClip.Synthesize(CyberDefenseSoundCue.Damage)[..CyberDefensePcmPlayback.BlockFrames],
+            Render(fresh.Playback));
+        Assert.Equal(1, output.MaximumActive);
+        fresh.Release();
+    }
+
+    [Fact]
+    public async Task StableNativeMusicModeCancelsThePendingHandoffIfTheRetiringOwnerLosesFocus()
+    {
+        using var output = new ControlledOutput(requiresStableMusicMode: true);
+        using var driver = new CyberDefenseAudioDriver(output);
+        using var cue = driver.Start(CyberDefenseSoundCue.BossDefeat);
+        var owner = await output.NextAsync();
+        long revision = driver.InterruptionRevision;
+        driver.SetMusic(CyberDefenseMusicScene.Normal);
+        driver.SetMusic(null);
+        driver.SetMusic(CyberDefenseMusicScene.Boss);
+        Assert.True(owner.Playback.IsClosed);
+        Assert.Equal(1, output.Starts);
+
+        owner.Playback.Interrupt();
+        Assert.NotEqual(revision, driver.InterruptionRevision);
+        using var freshCue = driver.Start(CyberDefenseSoundCue.Damage);
+        owner.Release();
+        var fresh = await output.NextAsync();
+        Assert.False(fresh.MusicMode);
+        owner.Playback.Interrupt();
+        Assert.Equal(CyberDefenseSoundClip.Synthesize(CyberDefenseSoundCue.Damage)[..CyberDefensePcmPlayback.BlockFrames],
+            Render(fresh.Playback));
+        Assert.Equal(2, output.Starts);
+        Assert.Equal(1, output.MaximumActive);
+        fresh.Release();
+    }
+
     [Fact]
     public async Task PlayingAFullVolumeCueDucksOnlyTheMusicContribution()
     {
@@ -162,27 +343,34 @@ public sealed class AudioMvpPlaybackTests
         second.Release();
     }
 
-    private static short[] Render(CyberDefensePcmPlayback playback)
+    private static short[] Render(CyberDefensePcmPlayback playback, int frames = CyberDefensePcmPlayback.BlockFrames)
     {
-        short[] buffer = new short[CyberDefensePcmPlayback.BlockFrames];
+        short[] buffer = new short[frames];
         Assert.True(playback.TryRender(buffer, buffer.Length, playback.QueueRevision));
         return buffer;
     }
 
-    private sealed class ControlledOutput : ICyberDefensePcmOutput, IDisposable
+    private sealed class ControlledOutput(bool requiresStableMusicMode = false) : ICyberDefensePcmOutput, IDisposable
     {
         private readonly Channel<RunningPlayback> _starts = Channel.CreateUnbounded<RunningPlayback>();
         private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _count;
+        private int _active;
+        private int _maximumActive;
 
+        public bool RequiresStableMusicMode { get; } = requiresStableMusicMode;
         public int Starts => Volatile.Read(ref _count);
+        public int MaximumActive => Volatile.Read(ref _maximumActive);
 
         public void Play(CyberDefensePcmPlayback playback)
         {
             Interlocked.Increment(ref _count);
+            int active = Interlocked.Increment(ref _active);
+            Volatile.Write(ref _maximumActive, Math.Max(MaximumActive, active));
             var started = new RunningPlayback(playback);
             _starts.Writer.TryWrite(started);
-            Task.WhenAny(started.Released, _disposed.Task).GetAwaiter().GetResult();
+            try { Task.WhenAny(started.Released, _disposed.Task).GetAwaiter().GetResult(); }
+            finally { Interlocked.Decrement(ref _active); }
         }
 
         public async Task<RunningPlayback> NextAsync() =>
@@ -195,6 +383,7 @@ public sealed class AudioMvpPlaybackTests
     {
         private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public CyberDefensePcmPlayback Playback { get; } = playback;
+        public bool MusicMode { get; } = playback.HasMusic;
         public Task Released => _released.Task;
         public void Release() => _released.TrySetResult();
     }

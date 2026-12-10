@@ -2,6 +2,9 @@ namespace MathFirst.Application.Gameplay;
 
 public interface ICyberDefensePcmOutput
 {
+    // Outputs that bind native policy to the initial music mode must reopen when it changes.
+    bool RequiresStableMusicMode => false;
+
     // Called on one background worker. Return after all native resources are released.
     void Play(CyberDefensePcmPlayback playback);
 }
@@ -10,6 +13,7 @@ public sealed class CyberDefenseAudioDriver(ICyberDefensePcmOutput output) : ICy
 {
     private readonly object _gate = new();
     private CyberDefensePcmPlayback? _current;
+    private CyberDefensePcmPlayback? _playing;
     private CyberDefenseMusicScene? _requestedMusic;
     private bool _suppressMusic;
     private bool _workerRunning;
@@ -51,7 +55,8 @@ public sealed class CyberDefenseAudioDriver(ICyberDefensePcmOutput output) : ICy
             {
                 Music = scene,
                 Victory = scene.HasValue ? plan.Victory : 0,
-                QueueRevision = !scene.HasValue ? plan.QueueRevision + 1 : plan.QueueRevision
+                QueueRevision = scene.HasValue ? plan.QueueRevision : plan.QueueRevision + 1,
+                MusicRevision = scene.HasValue ? plan.MusicRevision : plan.MusicRevision + 1
             });
         }
     }
@@ -88,11 +93,19 @@ public sealed class CyberDefenseAudioDriver(ICyberDefensePcmOutput output) : ICy
 
         if (_current is { } playback)
         {
-            playback.Plan = plan;
+            if (output.RequiresStableMusicMode && playback.HasMusic != plan.Music.HasValue)
+            {
+                playback.Close();
+                _current = playback.Reopen(plan);
+            }
+            else
+            {
+                playback.Plan = plan;
+            }
             return;
         }
 
-        _current = new CyberDefensePcmPlayback(plan, Invalidate);
+        _current = new CyberDefensePcmPlayback(plan, Interrupt);
         if (_workerRunning) return;
         _workerRunning = true;
         _ = Task.Factory.StartNew(Drain, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
@@ -110,28 +123,43 @@ public sealed class CyberDefenseAudioDriver(ICyberDefensePcmOutput output) : ICy
                     _workerRunning = false;
                     return;
                 }
-                playback = current;
+                _playing = playback = current;
             }
 
             try
             {
                 if (!playback.IsClosed) output.Play(playback);
             }
-            catch { /* Optional audio cannot affect learning or navigation. */ }
-            finally { Invalidate(playback); }
+            catch { Interrupt(playback); }
+            finally
+            {
+                lock (_gate)
+                {
+                    _playing = null;
+                    if (ReferenceEquals(_current, playback)) InvalidateCurrent();
+                }
+            }
         }
     }
 
-    private void Invalidate(CyberDefensePcmPlayback playback)
+    private void Interrupt(CyberDefensePcmPlayback playback)
     {
         lock (_gate)
         {
-            if (!ReferenceEquals(_current, playback)) return;
-            Interlocked.Increment(ref _interruption);
-            // Do not retry ambience after policy loss or I/O failure until an explicit exit and re-entry.
-            _suppressMusic = _requestedMusic.HasValue;
-            CloseCurrent();
+            if (_current is not { } current) return;
+            // Until native teardown returns, the retiring owner can still lose focus or its route.
+            if (ReferenceEquals(current, playback) ||
+                (ReferenceEquals(_playing, playback) && current.Continues(playback)))
+                InvalidateCurrent();
         }
+    }
+
+    private void InvalidateCurrent()
+    {
+        Interlocked.Increment(ref _interruption);
+        // After policy loss or I/O failure, retry ambience only after an explicit exit and re-entry.
+        _suppressMusic = _requestedMusic.HasValue;
+        CloseCurrent();
     }
 
     private void CloseCurrent()
@@ -160,7 +188,7 @@ public sealed class CyberDefenseAudioDriver(ICyberDefensePcmOutput output) : ICy
     }
 
     internal sealed record MixPlan(CueLease? Cue = null, CyberDefenseMusicScene? Music = null,
-        long Victory = 0, long QueueRevision = 0);
+        long Victory = 0, long QueueRevision = 0, long MusicRevision = 0);
 }
 
 public sealed class CyberDefensePcmPlayback
@@ -171,13 +199,16 @@ public sealed class CyberDefensePcmPlayback
 
     private CyberDefenseAudioDriver.MixPlan _plan;
     private readonly Action<CyberDefensePcmPlayback> _invalidate;
-    private readonly CyberDefensePcmMixer _mixer = new();
+    private readonly CyberDefensePcmMixer _mixer;
     private int _closed;
 
-    internal CyberDefensePcmPlayback(CyberDefenseAudioDriver.MixPlan plan, Action<CyberDefensePcmPlayback> invalidate)
+    internal CyberDefensePcmPlayback(CyberDefenseAudioDriver.MixPlan plan, Action<CyberDefensePcmPlayback> invalidate,
+        CyberDefensePcmMixer? mixer = null)
     {
         _plan = plan;
         _invalidate = invalidate;
+        _mixer = mixer ?? new();
+        HasMusic = plan.Music.HasValue;
     }
 
     internal CyberDefenseAudioDriver.MixPlan Plan
@@ -187,9 +218,12 @@ public sealed class CyberDefensePcmPlayback
     }
 
     public long QueueRevision => Plan.QueueRevision;
-    public bool HasMusic => Plan.Music.HasValue;
+    public bool HasMusic { get; }
     public bool IsClosed => Volatile.Read(ref _closed) != 0;
     internal void Close() => Volatile.Write(ref _closed, 1);
+    // Only the worker can render. It finishes the old output before sharing this cursor with its replacement.
+    internal CyberDefensePcmPlayback Reopen(CyberDefenseAudioDriver.MixPlan plan) => new(plan, _invalidate, _mixer);
+    internal bool Continues(CyberDefensePcmPlayback other) => ReferenceEquals(_mixer, other._mixer);
     public void Interrupt() => _invalidate(this);
 
     // Called only by the owning output. A preference change while rendering invalidates the block.

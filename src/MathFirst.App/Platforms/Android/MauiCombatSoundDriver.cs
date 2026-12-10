@@ -13,16 +13,26 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
     private const int PolicyPollMs = 100;
     private const int StallMs = 500;
     private const int MaxBufferBytes = CyberDefensePcmPlayback.MaximumNativeFrames * sizeof(short);
+    private bool _focusReleaseFailed;
+
+    public bool RequiresStableMusicMode => true;
 
     public void Play(CyberDefensePcmPlayback playback)
     {
-        if (playback.IsClosed) return;
+        if (!PlayWithFocus(playback)) playback.Interrupt();
+    }
+
+    // Return true for a planned stop. Failures also invalidate a waiting handoff.
+    private bool PlayWithFocus(CyberDefensePcmPlayback playback)
+    {
+        if (playback.IsClosed) return true;
+        if (_focusReleaseFailed) return false;
         var context = global::Android.App.Application.Context;
         if (context.GetSystemService(Context.AudioService) is not AudioManager audio ||
             context.GetSystemService(Context.NotificationService) is not NotificationManager notifications ||
             !CanBeHeard(audio, notifications))
         {
-            return;
+            return false;
         }
 
         using var handler = new Handler(Looper.MainLooper!);
@@ -55,7 +65,8 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
 #pragma warning restore CS0618, CA1422
             }
 
-            if (!hasFocus || playback.IsClosed) return;
+            if (!hasFocus) return false;
+            if (playback.IsClosed) return true;
             using var filter = new IntentFilter(AudioManager.ActionAudioBecomingNoisy);
             filter.AddAction(AudioManager.RingerModeChangedAction);
             // Android 10+ restricts this broadcast to apps with DND access.
@@ -67,10 +78,11 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
                 context.RegisterReceiver(receiver, filter);
             receiverRegistered = true;
 
-            if (!CanBeHeard(audio, notifications) || playback.IsClosed) return;
+            if (!CanBeHeard(audio, notifications)) return false;
+            if (playback.IsClosed) return true;
             using var track = CreateTrack(attributes!);
-            if (track is null) return;
-            try { Pump(track, playback, audio, notifications); }
+            if (track is null) return false;
+            try { return Pump(track, playback, audio, notifications); }
             finally
             {
                 Quietly(track.Pause);
@@ -81,22 +93,27 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
         finally
         {
             if (receiverRegistered) Quietly(() => context.UnregisterReceiver(receiver));
-            if (hasFocus)
+            if (hasFocus && !ReleaseFocus(audio, focusRequest, callback))
             {
-                Quietly(() =>
-                {
-                    if (OperatingSystem.IsAndroidVersionAtLeast(26) && focusRequest is not null)
-                        audio.AbandonAudioFocusRequest(focusRequest);
-                    else
-                    {
-#pragma warning disable CS0618, CA1422 // Android 24–25 use legacy audio focus.
-                        audio.AbandonAudioFocus(callback);
-#pragma warning restore CS0618, CA1422
-                    }
-                });
+                // Ownership is uncertain. This adapter cannot safely request another focus lease.
+                _focusReleaseFailed = true;
+                playback.Interrupt();
             }
             if (focusRequest is not null) Quietly(focusRequest.Dispose);
         }
+    }
+
+    private static bool ReleaseFocus(AudioManager audio, AudioFocusRequestClass? request, FocusListener callback)
+    {
+        try
+        {
+            if (OperatingSystem.IsAndroidVersionAtLeast(26) && request is not null)
+                return audio.AbandonAudioFocusRequest(request) == AudioFocusRequest.Granted;
+#pragma warning disable CS0618, CA1422 // Android 24–25 use legacy audio focus.
+            return audio.AbandonAudioFocus(callback) == AudioFocusRequest.Granted;
+#pragma warning restore CS0618, CA1422
+        }
+        catch { return false; }
     }
 
     private static AudioTrack? CreateTrack(AudioAttributes attributes)
@@ -116,20 +133,21 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
         return builder.Build();
     }
 
-    private static void Pump(AudioTrack track, CyberDefensePcmPlayback playback, AudioManager audio,
+    private static bool Pump(AudioTrack track, CyberDefensePcmPlayback playback, AudioManager audio,
         NotificationManager notifications)
     {
-        if (track.State != AudioTrackState.Initialized || playback.IsClosed) return;
+        if (playback.IsClosed) return true;
+        if (track.State != AudioTrackState.Initialized) return false;
         int capacity = track.BufferSizeInFrames;
         if (capacity < CyberDefensePcmPlayback.BlockFrames ||
-            capacity > CyberDefensePcmPlayback.MaximumNativeFrames) return;
+            capacity > CyberDefensePcmPlayback.MaximumNativeFrames) return false;
         int steadyQueue = Math.Min(capacity, CyberDefensePcmPlayback.QueueFrames);
         // API 24–30 may require a full device buffer before the playback head starts.
         int startQueue = capacity;
         if (OperatingSystem.IsAndroidVersionAtLeast(31))
         {
             startQueue = track.SetStartThresholdInFrames(steadyQueue);
-            if (startQueue <= 0 || startQueue > capacity) return;
+            if (startQueue <= 0 || startQueue > capacity) return false;
             steadyQueue = Math.Max(steadyQueue, startQueue);
         }
 
@@ -151,15 +169,15 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
             long now = clock.ElapsedMilliseconds;
             if (now >= nextPolicyCheck)
             {
-                if (track.PlayState != PlayState.Playing || !CanBeHeard(audio, notifications)) return;
+                if (track.PlayState != PlayState.Playing || !CanBeHeard(audio, notifications)) return false;
                 using var route = track.RoutedDevice;
                 if (route is null)
                 {
-                    if (routeId.HasValue || now >= StallMs) return;
+                    if (routeId.HasValue || now >= StallMs) return false;
                 }
                 else
                 {
-                    if (routeId is { } known && known != route.Id) return;
+                    if (routeId is { } known && known != route.Id) return false;
                     routeId = route.Id;
                 }
                 nextPolicyCheck = now + PolicyPollMs;
@@ -174,13 +192,13 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
                 progressedAt = now;
                 remaining = 0;
                 priming = true;
-                if (playback.IsClosed) return;
+                if (playback.IsClosed) return true;
                 track.Play();
             }
 
             uint head = unchecked((uint)track.PlaybackHeadPosition);
             uint queued = unchecked(written - head);
-            if (queued > capacity || now - progressedAt >= StallMs) return;
+            if (queued > capacity || now - progressedAt >= StallMs) return false;
             if (head != previousHead)
             {
                 progressedAt = now;
@@ -204,7 +222,7 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
             {
                 int requested = Math.Min(remaining, available);
                 int count = track.Write(buffer, offset, requested, WriteMode.NonBlocking);
-                if (count < 0 || count > requested) return;
+                if (count < 0 || count > requested) return false;
                 offset += count;
                 remaining -= count;
                 written = unchecked(written + (uint)count);
@@ -217,6 +235,8 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
 
             Thread.Sleep(8);
         }
+
+        return true;
     }
 
     private static bool CanBeHeard(AudioManager audio, NotificationManager notifications) =>

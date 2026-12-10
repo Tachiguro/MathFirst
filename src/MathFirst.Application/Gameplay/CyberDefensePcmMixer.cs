@@ -8,6 +8,7 @@ internal sealed class CyberDefensePcmMixer
     private int _clipFrame;
     private int _tailFrames;
     private long _victory;
+    private long _musicRevision;
     private double _duck;
 
     public void Render(Span<short> samples, CyberDefenseAudioDriver.MixPlan plan)
@@ -20,7 +21,12 @@ internal sealed class CyberDefensePcmMixer
             _tailFrames = 0;
         }
 
-        if (plan.Music is null) _music.Suspend();
+        if (_musicRevision != plan.MusicRevision)
+        {
+            _musicRevision = plan.MusicRevision;
+            _music.Suspend();
+            _duck = 0;
+        }
         if (_victory != plan.Victory)
         {
             _victory = plan.Victory;
