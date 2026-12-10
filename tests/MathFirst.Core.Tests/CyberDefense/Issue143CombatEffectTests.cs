@@ -159,13 +159,13 @@ public sealed class Issue143CombatEffectTests : IDisposable
     }
 
     [Theory]
-    [InlineData(CyberDefenseSoundCue.Hit, 94)]
-    [InlineData(CyberDefenseSoundCue.CriticalHit, 143)]
-    [InlineData(CyberDefenseSoundCue.Damage, 138)]
-    [InlineData(CyberDefenseSoundCue.Shield, 128)]
-    [InlineData(CyberDefenseSoundCue.ShieldAndDamage, 246)]
-    [InlineData(CyberDefenseSoundCue.EnemyDefeat, 222)]
-    [InlineData(CyberDefenseSoundCue.BossDefeat, 320)]
+    [InlineData(CyberDefenseSoundCue.Hit, 96)]
+    [InlineData(CyberDefenseSoundCue.CriticalHit, 147)]
+    [InlineData(CyberDefenseSoundCue.Damage, 164)]
+    [InlineData(CyberDefenseSoundCue.Shield, 152)]
+    [InlineData(CyberDefenseSoundCue.ShieldAndDamage, 322)]
+    [InlineData(CyberDefenseSoundCue.EnemyDefeat, 207)]
+    [InlineData(CyberDefenseSoundCue.BossDefeat, 401)]
     public void SyntheticClipsHaveBoundedLevelAndZeroEndpoints(CyberDefenseSoundCue cue, int milliseconds)
     {
         short[] samples = CyberDefenseSoundClip.Synthesize(cue);

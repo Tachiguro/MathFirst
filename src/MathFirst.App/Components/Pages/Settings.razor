@@ -228,46 +228,67 @@
 
 
 
-        <!-- 5. HAPTIC FEEDBACK -->
-        <section class="settings-card haptic-settings-card" aria-labelledby="settings-haptic-title">
-            <h2 id="settings-haptic-title" class="settings-section-title">@Localizer["Settings_HapticFeedbackTitle"]</h2>
-            <p class="setting-help">@Localizer["Settings_HapticFeedbackHelp"]</p>
-            <div class="choice-grid choice-grid-two">
-                <button type="button"
-                        class="choice-button @(_hapticFeedbackEnabled ? "active" : null)"
-                        aria-pressed="@_hapticFeedbackEnabled"
-                        @onclick="() => SetHapticFeedback(true)">
-                    @Localizer["Common_On"]
-                </button>
-                <button type="button"
-                        class="choice-button @(!_hapticFeedbackEnabled ? "active" : null)"
-                        aria-pressed="@(!_hapticFeedbackEnabled)"
-                        @onclick="() => SetHapticFeedback(false)">
-                    @Localizer["Common_Off"]
-                </button>
+        <!-- 5. AUDIO & FEEDBACK -->
+        <section class="settings-card" aria-labelledby="settings-audio-feedback-title">
+            <h2 id="settings-audio-feedback-title" class="settings-section-title">@Localizer["Settings_AudioFeedbackTitle"]</h2>
+            <div class="settings-feedback-group" role="group" aria-labelledby="settings-haptic-title">
+                <h3 id="settings-haptic-title" class="settings-section-title">@Localizer["Settings_HapticFeedbackTitle"]</h3>
+                <p class="setting-help">@Localizer["Settings_HapticFeedbackHelp"]</p>
+                <div class="choice-grid choice-grid-two">
+                    <button type="button"
+                            class="choice-button @(_hapticFeedbackEnabled ? "active" : null)"
+                            aria-pressed="@(_hapticFeedbackEnabled ? "true" : "false")"
+                            @onclick="() => SetHapticFeedback(true)">
+                        @Localizer["Common_On"]
+                    </button>
+                    <button type="button"
+                            class="choice-button @(!_hapticFeedbackEnabled ? "active" : null)"
+                            aria-pressed="@(_hapticFeedbackEnabled ? "false" : "true")"
+                            @onclick="() => SetHapticFeedback(false)">
+                        @Localizer["Common_Off"]
+                    </button>
+                </div>
+                @if (!string.IsNullOrEmpty(_hapticMessage))
+                {
+                    <p class="setting-feedback setting-feedback-success" role="status">@_hapticMessage</p>
+                }
             </div>
-            @if (!string.IsNullOrEmpty(_hapticMessage))
-            {
-                <p class="setting-feedback setting-feedback-success" role="status">@_hapticMessage</p>
-            }
-        </section>
 
-        <section class="settings-card" aria-labelledby="settings-sound-title">
-            <h2 id="settings-sound-title" class="settings-section-title">@Localizer["Settings_SoundEffectsTitle"]</h2>
-            <p class="setting-help">@Localizer["Settings_SoundEffectsHelp"]</p>
-            <div class="choice-grid choice-grid-two">
-                <button type="button"
-                        class="choice-button @(_soundEffectsEnabled ? "active" : null)"
-                        aria-pressed="@_soundEffectsEnabled"
-                        @onclick="() => SetSoundEffects(true)">
-                    @Localizer["Common_On"]
-                </button>
-                <button type="button"
-                        class="choice-button @(!_soundEffectsEnabled ? "active" : null)"
-                        aria-pressed="@(!_soundEffectsEnabled)"
-                        @onclick="() => SetSoundEffects(false)">
-                    @Localizer["Common_Off"]
-                </button>
+            <div class="settings-feedback-group" role="group" aria-labelledby="settings-sound-title">
+                <h3 id="settings-sound-title" class="settings-section-title">@Localizer["Settings_SoundEffectsTitle"]</h3>
+                <p class="setting-help">@Localizer["Settings_SoundEffectsHelp"]</p>
+                <div class="choice-grid choice-grid-two">
+                    <button type="button"
+                            class="choice-button @(_soundEffectsEnabled ? "active" : null)"
+                            aria-pressed="@(_soundEffectsEnabled ? "true" : "false")"
+                            @onclick="() => SetSoundEffects(true)">
+                        @Localizer["Common_On"]
+                    </button>
+                    <button type="button"
+                            class="choice-button @(!_soundEffectsEnabled ? "active" : null)"
+                            aria-pressed="@(_soundEffectsEnabled ? "false" : "true")"
+                            @onclick="() => SetSoundEffects(false)">
+                        @Localizer["Common_Off"]
+                    </button>
+                </div>
+            </div>
+            <div class="settings-feedback-group" role="group" aria-labelledby="settings-music-title">
+                <h3 id="settings-music-title" class="settings-section-title">@Localizer["Settings_MusicTitle"]</h3>
+                <p class="setting-help">@Localizer["Settings_MusicHelp"]</p>
+                <div class="choice-grid choice-grid-two">
+                    <button type="button"
+                            class="choice-button @(_musicEnabled ? "active" : null)"
+                            aria-pressed="@(_musicEnabled ? "true" : "false")"
+                            @onclick="() => SetMusic(true)">
+                        @Localizer["Common_On"]
+                    </button>
+                    <button type="button"
+                            class="choice-button @(!_musicEnabled ? "active" : null)"
+                            aria-pressed="@(_musicEnabled ? "false" : "true")"
+                            @onclick="() => SetMusic(false)">
+                        @Localizer["Common_Off"]
+                    </button>
+                </div>
             </div>
         </section>
 
@@ -429,6 +450,7 @@
     private NumericKeypadLayout _selectedKeypadLayout = NumericKeypadLayout.Numpad;
     private bool _hapticFeedbackEnabled = true;
     private bool _soundEffectsEnabled = true;
+    private bool _musicEnabled;
     private ConfirmAction _activeConfirmAction = ConfirmAction.None;
     private ElementReference _confirmationPanel;
     private bool _pendingConfirmationVisibility;
@@ -443,6 +465,7 @@
         _selectedKeypadLayout = PreferenceStore.GetNumericKeypadLayout();
         _hapticFeedbackEnabled = PreferenceStore.GetHapticFeedbackEnabled();
         _soundEffectsEnabled = SoundFeedback.IsEnabled;
+        _musicEnabled = SoundFeedback.IsMusicEnabled;
 
         if (CyberDefensePreferences.GetCyberDefenseEnabled())
         {
@@ -652,6 +675,12 @@
         _soundEffectsEnabled = SoundFeedback.IsEnabled;
     }
 
+    private void SetMusic(bool enabled)
+    {
+        SoundFeedback.SetMusicEnabled(enabled);
+        _musicEnabled = SoundFeedback.IsMusicEnabled;
+    }
+
     private void PromptConfirm(ConfirmAction action)
     {
         _activeConfirmAction = action;
@@ -685,6 +714,7 @@
         PreferenceStore.SetNumericKeypadLayout(NumericKeypadLayout.Numpad);
         PreferenceStore.SetHapticFeedbackEnabled(true);
         SetSoundEffects(true);
+        SetMusic(false);
         PreferenceStore.ResetPracticePreferences();
 
         ThemeService.ResetPreference();
@@ -708,6 +738,7 @@
         _unlockedAchievements = null;
         _achievementState = AchievementLoadState.NotLoaded;
 
+        SoundFeedback.Stop();
         await ResetCoordinator.ExecuteFullResetAsync();
 
         ThemeService.ResetPreference();

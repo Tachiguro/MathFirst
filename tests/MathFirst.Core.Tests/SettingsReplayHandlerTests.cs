@@ -476,6 +476,7 @@ namespace MathFirst.Core.Tests
             private NumericKeypadLayout _keypad = NumericKeypadLayout.Numpad;
             private bool _haptic = true;
             private bool _sound = true;
+            private bool _music;
             private PracticeTimeSetting _timeSetting = PracticeTimeSetting.Standard;
             private readonly Dictionary<ArithmeticOperation, bool> _ops = new();
 
@@ -498,6 +499,8 @@ namespace MathFirst.Core.Tests
             public void SetHapticFeedbackEnabled(bool enabled) => _haptic = enabled;
             public bool GetSoundEffectsEnabled() => _sound;
             public void SetSoundEffectsEnabled(bool enabled) => _sound = enabled;
+            public bool GetMusicEnabled() => _music;
+            public void SetMusicEnabled(bool enabled) => _music = enabled;
 
             public bool GetOperationEnabled(ArithmeticOperation operation) => _ops.GetValueOrDefault(operation, true);
             public void SetOperationEnabled(ArithmeticOperation operation, bool enabled) => _ops[operation] = enabled;
@@ -513,6 +516,7 @@ namespace MathFirst.Core.Tests
             public void ResetAllPreferences()
             {
                 _sound = true;
+                _music = false;
                 _ops.Clear();
                 _cyberDefense = true;
                 _tutorialCompleted = false;

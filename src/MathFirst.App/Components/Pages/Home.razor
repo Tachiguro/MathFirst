@@ -1332,8 +1332,11 @@
                 {
                     var consumption = await CombatCoordinator.ConsumeCommittedAttemptAsync(submissionId);
                     receipt = consumption?.Receipt;
-                    if (persistence.IsSuccess && CanShowCombatEffect(combatEffectContext))
-                        sound?.PlayCommitted(soundSubmission, consumption);
+                    if (CanShowCombatEffect(combatEffectContext))
+                    {
+                        if (persistence.IsSuccess) sound?.PlayCommitted(soundSubmission, consumption);
+                        SyncCombatAudio();
+                    }
                     var shownEffect = ShowCombatEffect(consumption, combatEffectContext);
                     await AwaitSequencedCombatEffectAsync(shownEffect);
                     if (_isDisposed || Session.LearnerStateGenerationRevision != generation) return;
@@ -1475,6 +1478,7 @@
                     var submissionId = Session.LastEvaluation.ChangeSet.SubmissionId;
                     var consumption = await CombatCoordinator.ConsumeCommittedAttemptAsync(submissionId);
                     receipt = consumption?.Receipt;
+                    if (CanShowCombatEffect(combatEffectContext)) SyncCombatAudio();
                     var shownEffect = ShowCombatEffect(consumption, combatEffectContext);
                     await AwaitSequencedCombatEffectAsync(shownEffect);
                     if (_isDisposed || Session.LearnerStateGenerationRevision != generation) return;
@@ -1536,6 +1540,22 @@
         !_isDisposed && Session.IsAppForeground && IsCyberDefenseActive &&
         Session.PracticeGate == PracticeGateState.Running && context == CaptureCombatEffectContext() &&
         !_isTutorialOpen && !_isUpgradeTerminalOpen && !IsCommittedPresentationVisible;
+
+    private void SyncCombatAudio()
+    {
+        if (_isDisposed) return;
+        var sound = CombatSound;
+        if (sound is null) return;
+        try
+        {
+            if (CanShowCombatEffect(CaptureCombatEffectContext()) && Session.IsPracticeSurfaceActive &&
+                !Ceremony.IsBlocking && !_startupFailed)
+                sound.UpdateAmbience(CombatCoordinator.CurrentAudioScene);
+            else
+                sound.Stop();
+        }
+        catch { sound.Stop(); }
+    }
 
     private CyberDefenseCombatVisual? VisibleCombatEffect =>
         _combatEffect is { } effect && CanShowCombatEffect(_combatEffectContext) &&
@@ -1806,6 +1826,7 @@
         ClearCombatEffect();
 
         Session.PauseItemTiming();
+        CombatSound?.Stop();
         _shouldFocusInput = _shouldFocusPrimaryOverlay = false;
         return true;
     }
@@ -1947,6 +1968,7 @@
         // Issue #152: any transient combat effect must already be cleared before a ceremony modal opens.
         if (_combatEffect is not null) ClearCombatEffect();
         Session.PauseItemTiming();
+        CombatSound?.Stop();
         _shouldFocusInput = _shouldFocusPrimaryOverlay = false;
         try
         {
@@ -2239,6 +2261,7 @@
                 _shouldFocusPrimaryOverlay = true;
             }
         }
+        SyncCombatAudio();
         StateHasChanged();
         return Task.CompletedTask;
     }
@@ -2577,6 +2600,7 @@
 
         if (!_isDisposed)
         {
+            if (!releasePauseOnly) SyncCombatAudio();
             _ = InvokeAsync(StateHasChanged);
         }
     }
@@ -2639,6 +2663,7 @@
 
     private void SyncPracticeGateCopy()
     {
+        SyncCombatAudio();
         var gate = Session.PracticeGate;
         if (gate == PracticeGateState.Running)
         {

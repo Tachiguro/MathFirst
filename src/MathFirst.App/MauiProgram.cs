@@ -45,7 +45,8 @@ public static class MauiProgram
 			sp => sp.GetRequiredService<MauiPreferenceStore>());
 		builder.Services.AddSingleton<ICyberDefenseSoundPreferences>(
 			sp => sp.GetRequiredService<MauiPreferenceStore>());
-		builder.Services.AddSingleton<ICyberDefenseSoundDriver, MauiCombatSoundDriver>();
+		builder.Services.AddSingleton<ICyberDefensePcmOutput, MauiCombatSoundDriver>();
+		builder.Services.AddSingleton<ICyberDefenseSoundDriver, CyberDefenseAudioDriver>();
 		builder.Services.AddSingleton<CyberDefenseSoundFeedback>();
 		builder.Services.AddSingleton<CyberDefenseSessionState>();
 		builder.Services.AddSingleton<ICyberDefenseTutorialReplayRequests>(

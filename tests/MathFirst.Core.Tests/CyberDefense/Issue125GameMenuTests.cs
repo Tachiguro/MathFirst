@@ -1406,8 +1406,11 @@ public sealed class Issue125GameMenuTests : IDisposable
     {
         private bool _tutorialCompleted = tutorialCompleted;
         private bool _soundEffectsEnabled = true;
+        private bool _musicEnabled;
         public bool GetSoundEffectsEnabled() => _soundEffectsEnabled;
         public void SetSoundEffectsEnabled(bool enabled) => _soundEffectsEnabled = enabled;
+        public bool GetMusicEnabled() => _musicEnabled;
+        public void SetMusicEnabled(bool enabled) => _musicEnabled = enabled;
         public int ModeWrites { get; private set; }
         public bool GetCyberDefenseEnabled() => cyberDefense;
         public void SetCyberDefenseEnabled(bool enabled) => ModeWrites++;

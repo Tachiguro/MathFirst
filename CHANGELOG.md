@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Issue #145 Adaptive Cyber Defense Audio
+
+- Added quiet, evolving combat music with a boss variation and a short victory phrase. Music starts Off and can be enabled in the localized Audio & Feedback section, alongside independent sound effects and haptics.
+- Redesigned the synthesized combat sounds and combined them with music in a bounded native audio stream on Android and Windows. [Test coverage and device limits](docs/TESTING.md#52-issue-145-adaptive-cyber-defense-audio)
+
 ### Issue #154 Native runtime migration
 
 - Updated the build to .NET 11 and MAUI 11 and the Android target to API 37. The minimum versions are Android API 24 and Windows build 17763.

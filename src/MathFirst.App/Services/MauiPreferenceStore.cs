@@ -19,6 +19,7 @@ public sealed class MauiPreferenceStore : IPreferenceStore, ICyberDefenseModePre
     private const string PracticeTimeSettingKey = "mathfirst.practice_time_setting";
     private const string HapticFeedbackEnabledKey = "mathfirst.haptic_feedback_enabled";
     private const string SoundEffectsEnabledKey = "mathfirst.cyber_defense.sound_effects_enabled";
+    private const string MusicEnabledKey = "mathfirst.cyber_defense.music_enabled";
     private const string CyberDefenseEnabledKey = "mathfirst.cyber_defense_enabled";
     private const string TutorialCompletedKey = "mathfirst.cyber_defense.tutorial_completed";
 
@@ -73,6 +74,12 @@ public sealed class MauiPreferenceStore : IPreferenceStore, ICyberDefenseModePre
 
     public void SetSoundEffectsEnabled(bool enabled) =>
         Preferences.Default.Set(SoundEffectsEnabledKey, enabled);
+
+    public bool GetMusicEnabled() =>
+        Preferences.Default.Get(MusicEnabledKey, false);
+
+    public void SetMusicEnabled(bool enabled) =>
+        Preferences.Default.Set(MusicEnabledKey, enabled);
 
     public bool GetOperationEnabled(ArithmeticOperation operation) =>
         Preferences.Default.Get(GetOperationKey(operation), operation == ArithmeticOperation.Addition);
@@ -153,6 +160,7 @@ public sealed class MauiPreferenceStore : IPreferenceStore, ICyberDefenseModePre
         Preferences.Default.Remove(NumericKeypadLayoutKey);
         Preferences.Default.Remove(HapticFeedbackEnabledKey);
         Preferences.Default.Remove(SoundEffectsEnabledKey);
+        Preferences.Default.Remove(MusicEnabledKey);
         Preferences.Default.Remove(TutorialCompletedKey);
         ResetPracticePreferences();
     }
