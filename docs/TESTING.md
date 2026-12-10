@@ -237,7 +237,7 @@ MF-REL-001 contract, hygiene, and validation coverage enforces Android App Bundl
 3. **Authoritative Offline AAB Validation Invariants (`AndroidAabValidationTests`)**:
    - Asserts `AndroidAabValidator` rejects missing AAB/provenance files, malformed SHAs, malformed provenance JSON, schema version != 1, file name / size / hash mismatches, expected/commit SHA mismatches, dirty working trees, non-Release configurations, non-net11.0-android37.0 frameworks, incorrect SDK versions, and application ID mismatches.
    - Asserts `bundletool validate` failure rejection.
-   - Asserts binary manifest validation: rejects wrong package ID, mismatched version name/code, min SDK != 24, target SDK != 36, `debuggable="true"`, declared `INTERNET` or `ACCESS_NETWORK_STATE`, `allowBackup != true`, or invalid backup rule resource references.
+   - Asserts binary manifest validation: rejects wrong package ID, mismatched version name/code, min SDK != 24, target SDK != 37, `debuggable="true"`, declared `INTERNET` or `ACCESS_NETWORK_STATE`, `allowBackup != true`, or invalid backup rule resource references.
    - Asserts resource validation: rejects missing backup XML resources in bundle table or archive (`backup_rules.xml`, `xml-v28/backup_rules.xml`, `data_extraction_rules.xml`).
    - Asserts DEX bytecode validation: rejects missing DEX entries or `dexdump -f` execution failures.
    - Asserts `JarSignatureInspector` accepts valid Android self-signed signatures with standard trust/timestamp warnings; rejects exit code != 0, unsigned jars, or unconfirmed verification.
