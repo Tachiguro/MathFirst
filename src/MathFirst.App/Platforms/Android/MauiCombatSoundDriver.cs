@@ -1,7 +1,6 @@
 namespace MathFirst.App.Services;
 
 using System.Diagnostics;
-using Android.App;
 using Android.Content;
 using Android.Media;
 using Android.OS;
@@ -28,16 +27,14 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
         if (playback.IsClosed) return true;
         if (_focusReleaseFailed) return false;
         var context = global::Android.App.Application.Context;
-        if (context.GetSystemService(Context.AudioService) is not AudioManager audio ||
-            context.GetSystemService(Context.NotificationService) is not NotificationManager notifications ||
-            !CanBeHeard(audio, notifications))
+        if (context.GetSystemService(Context.AudioService) is not AudioManager audio || !IsMediaStreamEligible(audio))
         {
             return false;
         }
 
         using var handler = new Handler(Looper.MainLooper!);
         using var callback = new FocusListener(playback);
-        using var receiver = new PolicyReceiver(playback, audio, notifications);
+        using var receiver = new NoisyRouteReceiver(playback);
         using var attributesBuilder = new AudioAttributes.Builder();
         attributesBuilder.SetUsage(AudioUsageKind.Game);
         attributesBuilder.SetContentType(playback.HasMusic ? AudioContentType.Music : AudioContentType.Sonification);
@@ -68,21 +65,17 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
             if (!hasFocus) return false;
             if (playback.IsClosed) return true;
             using var filter = new IntentFilter(AudioManager.ActionAudioBecomingNoisy);
-            filter.AddAction(AudioManager.RingerModeChangedAction);
-            // Android 10+ restricts this broadcast to apps with DND access.
-            if (!OperatingSystem.IsAndroidVersionAtLeast(29))
-                filter.AddAction(NotificationManager.ActionInterruptionFilterChanged);
             if (OperatingSystem.IsAndroidVersionAtLeast(33))
                 context.RegisterReceiver(receiver, filter, ReceiverFlags.NotExported);
             else
                 context.RegisterReceiver(receiver, filter);
             receiverRegistered = true;
 
-            if (!CanBeHeard(audio, notifications)) return false;
+            if (!IsMediaStreamEligible(audio)) return false;
             if (playback.IsClosed) return true;
             using var track = CreateTrack(attributes!);
             if (track is null) return false;
-            try { return Pump(track, playback, audio, notifications); }
+            try { return Pump(track, playback, audio); }
             finally
             {
                 Quietly(track.Pause);
@@ -133,8 +126,7 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
         return builder.Build();
     }
 
-    private static bool Pump(AudioTrack track, CyberDefensePcmPlayback playback, AudioManager audio,
-        NotificationManager notifications)
+    private static bool Pump(AudioTrack track, CyberDefensePcmPlayback playback, AudioManager audio)
     {
         if (playback.IsClosed) return true;
         if (track.State != AudioTrackState.Initialized) return false;
@@ -169,7 +161,7 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
             long now = clock.ElapsedMilliseconds;
             if (now >= nextPolicyCheck)
             {
-                if (track.PlayState != PlayState.Playing || !CanBeHeard(audio, notifications)) return false;
+                if (track.PlayState != PlayState.Playing || !IsMediaStreamEligible(audio)) return false;
                 using var route = track.RoutedDevice;
                 if (route is null)
                 {
@@ -239,9 +231,8 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
         return true;
     }
 
-    private static bool CanBeHeard(AudioManager audio, NotificationManager notifications) =>
-        audio.RingerMode == RingerMode.Normal &&
-        notifications.CurrentInterruptionFilter == InterruptionFilter.All &&
+    // Android applies DND and other system policy to the game track even when this stream check passes.
+    private static bool IsMediaStreamEligible(AudioManager audio) =>
         !audio.IsStreamMute(AudioStream.Music) && audio.GetStreamVolume(AudioStream.Music) > 0;
 
     private static void Quietly(Action release)
@@ -260,17 +251,12 @@ internal sealed class MauiCombatSoundDriver : ICyberDefensePcmOutput
         }
     }
 
-    private sealed class PolicyReceiver(CyberDefensePcmPlayback playback, AudioManager audio,
-        NotificationManager notifications) : BroadcastReceiver
+    private sealed class NoisyRouteReceiver(CyberDefensePcmPlayback playback) : BroadcastReceiver
     {
         public override void OnReceive(Context? context, Intent? intent)
         {
-            try
-            {
-                if (intent?.Action != AudioManager.ActionAudioBecomingNoisy && CanBeHeard(audio, notifications)) return;
-            }
-            catch { /* Missing policy information invalidates playback eligibility. */ }
-            playback.Interrupt();
+            if (intent?.Action == AudioManager.ActionAudioBecomingNoisy)
+                playback.Interrupt();
         }
     }
 }
