@@ -13,7 +13,6 @@ using MathFirst.Application.Practice;
 using MathFirst.Domain;
 using MathFirst.Domain.Curriculum;
 using MathFirst.Infrastructure.Sqlite;
-using Microsoft.Data.Sqlite;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -26,6 +25,7 @@ using Xunit.Abstractions;
 public sealed class Issue114ProficiencyUnlockPersonaTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "MathFirstIssue114_" + Guid.NewGuid().ToString("N"));
+    internal string FixtureDirectory => _directory;
     private readonly ITestOutputHelper _output;
 
     public Issue114ProficiencyUnlockPersonaTests(ITestOutputHelper output)
@@ -36,7 +36,6 @@ public sealed class Issue114ProficiencyUnlockPersonaTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
         try
         {
             if (Directory.Exists(_directory))
@@ -310,7 +309,6 @@ public sealed class Issue114ProficiencyUnlockPersonaTests : IDisposable
             transitions.AddRange(result.Transitions.Select(t => $"{t.Stage}@{totalAttempts + t.Attempt}"));
             stageBeforeRestart = result.FinalStage;
             totalAttempts += result.Trace.Count;
-            SqliteConnection.ClearAllPools();
         }
 
         _output.WriteLine($"restartSegments={stages.Count} totalAttempts={totalAttempts} transitions=[{string.Join(",", transitions)}]");
