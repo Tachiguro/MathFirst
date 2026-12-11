@@ -19,7 +19,11 @@ internal static class D10MasteryTestSeed
     /// <summary>Writes mastered item states for the D10 mastery set. The store schema must already exist.</summary>
     public static async Task SeedMasteredAsync(string databasePath, ArithmeticOperation operation, string? exceptFactId = null)
     {
-        await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString());
+        await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = databasePath,
+            Pooling = false
+        }.ToString());
         await connection.OpenAsync();
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
 

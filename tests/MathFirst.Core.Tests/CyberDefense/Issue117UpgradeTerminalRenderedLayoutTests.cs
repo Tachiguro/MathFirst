@@ -79,7 +79,6 @@ public sealed class Issue117UpgradeTerminalRenderedLayoutTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
         foreach (var directory in _tempDirectories)
         {
             try { Directory.Delete(directory, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -568,7 +567,7 @@ public sealed class Issue117UpgradeTerminalRenderedLayoutTests : IDisposable
     // HOME FIXTURE (synthetic stores, fake clock)
     // =========================================================================
 
-    private sealed class HomeFixture : IAsyncDisposable
+    internal sealed class HomeFixture : IAsyncDisposable
     {
         private readonly ServiceProvider _services;
         private readonly HtmlRenderer _renderer;
@@ -694,9 +693,21 @@ public sealed class Issue117UpgradeTerminalRenderedLayoutTests : IDisposable
 
         public async ValueTask DisposeAsync()
         {
-            await _renderer.DisposeAsync();
-            await _services.DisposeAsync();
-            Store.Dispose();
+            try
+            {
+                await _renderer.DisposeAsync();
+            }
+            finally
+            {
+                try
+                {
+                    await _services.DisposeAsync();
+                }
+                finally
+                {
+                    Store.Dispose();
+                }
+            }
         }
     }
 
@@ -769,7 +780,7 @@ public sealed class Issue117UpgradeTerminalRenderedLayoutTests : IDisposable
         public void Dispose() { }
     }
 
-    private sealed class FakeClock : IClock
+    internal sealed class FakeClock : IClock
     {
         private long _timestamp;
         public long GetTimestamp() => _timestamp;

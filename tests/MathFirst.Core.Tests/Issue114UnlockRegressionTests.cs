@@ -9,7 +9,6 @@ using MathFirst.Application;
 using MathFirst.Domain;
 using MathFirst.Domain.Curriculum;
 using MathFirst.Infrastructure.Sqlite;
-using Microsoft.Data.Sqlite;
 using Xunit;
 
 /// <summary>
@@ -21,12 +20,12 @@ using Xunit;
 public sealed class Issue114UnlockRegressionTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "MathFirstIssue114Red_" + Guid.NewGuid().ToString("N"));
+    internal string FixtureDirectory => _directory;
 
     public Issue114UnlockRegressionTests() => Directory.CreateDirectory(_directory);
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
         try
         {
             if (Directory.Exists(_directory))

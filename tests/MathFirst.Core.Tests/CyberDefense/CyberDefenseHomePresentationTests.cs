@@ -1072,6 +1072,28 @@ namespace MathFirst.Core.Tests.CyberDefense
             Assert.DoesNotContain("combat-ceremony", await fixture.Html());
         }
 
+        internal static async Task VerifyFixtureCleanupAwaitsRefreshAsync()
+        {
+            var fixture = await Fixture.Create(ordinary: true, upgrades: true);
+            var refresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            fixture.TrackTerminalRefresh(refresh.Task);
+            var path = fixture.Store.StoragePath;
+            var disposal = fixture.DisposeAsync().AsTask();
+            try
+            {
+                Assert.False(disposal.IsCompleted, "Fixture disposal must wait for the tracked refresh.");
+                Assert.True(File.Exists(path));
+                await fixture.Store.GetProgressionAsync();
+            }
+            finally
+            {
+                refresh.TrySetResult();
+                await disposal;
+            }
+
+            Assert.False(Directory.Exists(Path.GetDirectoryName(path)));
+        }
+
         private sealed class Fixture : IAsyncDisposable
         {
             private readonly string _directory = Path.Combine(Path.GetTempPath(), "MathFirstHomeCeremony_" + Guid.NewGuid().ToString("N"));
@@ -1221,7 +1243,11 @@ namespace MathFirst.Core.Tests.CyberDefense
                 }
                 if (upgrades)
                 {
-                    using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={f.Store.StoragePath}");
+                    using var connection = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+                    {
+                        DataSource = f.Store.StoragePath,
+                        Pooling = false
+                    }.ToString());
                     await connection.OpenAsync();
                     using var command = connection.CreateCommand();
                     command.CommandText = "UPDATE gameplay_progression SET cumulative_xp = @xp, player_level = 80, earned_sp = 79, spent_sp = 0, available_sp = 79 WHERE id = 1;";
@@ -1267,6 +1293,9 @@ namespace MathFirst.Core.Tests.CyberDefense
                 await _renderer.DisposeAsync();
                 if (refresh is not null) await refresh;
             }
+
+            public void TrackTerminalRefresh(Task refresh) => typeof(global::MathFirst.Core.Tests.Home)
+                .GetField("_terminalRefreshTask", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(_home, refresh);
 
             public Task Submit(bool correct = true) => _renderer.Dispatcher.InvokeAsync(async () =>
             {
@@ -1354,13 +1383,18 @@ namespace MathFirst.Core.Tests.CyberDefense
             }
             public async ValueTask DisposeAsync()
             {
-                await RemoveView();
-                _coordinator.Dispose();
-                _learner.Dispose();
-                Store.Dispose();
-                await _services.DisposeAsync();
-                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-                Directory.Delete(_directory, recursive: true);
+                try
+                {
+                    await RemoveView();
+                }
+                finally
+                {
+                    _coordinator.Dispose();
+                    _learner.Dispose();
+                    Store.Dispose();
+                    await _services.DisposeAsync();
+                    Directory.Delete(_directory, recursive: true);
+                }
             }
         }
 
