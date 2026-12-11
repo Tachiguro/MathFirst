@@ -53,16 +53,57 @@ public sealed class SqliteLearnerStore : ILearnerStore
             }
         }
 
-        _connection = new SqliteConnection(_connectionString);
-        await _connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var connection = new SqliteConnection(_connectionString);
+        try
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await InitializeSchemaAsync(connection, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception initializationError)
+        {
+            try
+            {
+                try
+                {
+                    SqliteConnection.ClearPool(connection);
+                }
+                finally
+                {
+                    connection.Dispose();
+                }
+            }
+            catch (Exception cleanupError)
+            {
+                initializationError.Data["SqliteLearnerStore.InitializationCleanupError"] = cleanupError;
+            }
+
+            throw;
+        }
+
+        lock (_lock)
+        {
+            if (!_isInitialized)
+            {
+                _connection = connection;
+                _isInitialized = true;
+                return;
+            }
+        }
+
+        // Another initialization already published the store connection.
+        connection.Dispose();
+    }
+
+    private static async Task InitializeSchemaAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    {
 
         // An existing newer database is rejected before any DDL or PRAGMA can mutate it.
-        using (var versionProbe = _connection.CreateCommand())
+        using (var versionProbe = connection.CreateCommand())
         {
             versionProbe.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_info';";
             if (await versionProbe.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null)
             {
-                var (existingVersion, _) = await ReadSchemaInfoAsync(cancellationToken).ConfigureAwait(false);
+                var (existingVersion, _) = await ReadSchemaInfoAsync(connection, cancellationToken).ConfigureAwait(false);
                 if (existingVersion > LearnerProgression.DefaultSchemaVersion)
                 {
                     throw new InvalidOperationException($"Unsupported database schema version {existingVersion}. Maximum supported version is {LearnerProgression.DefaultSchemaVersion}.");
@@ -70,7 +111,7 @@ public sealed class SqliteLearnerStore : ILearnerStore
             }
         }
 
-        using var cmd = _connection.CreateCommand();
+        using var cmd = connection.CreateCommand();
         cmd.CommandText = @"
             PRAGMA journal_mode = WAL;
             PRAGMA synchronous = NORMAL;
@@ -150,11 +191,11 @@ public sealed class SqliteLearnerStore : ILearnerStore
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
         // Check or initialize schema version and revision
-        var (version, revision) = await ReadSchemaInfoAsync(cancellationToken).ConfigureAwait(false);
+        var (version, _) = await ReadSchemaInfoAsync(connection, cancellationToken).ConfigureAwait(false);
         if (version == 0)
         {
             // Fresh DB
-            using var initCmd = _connection.CreateCommand();
+            using var initCmd = connection.CreateCommand();
             initCmd.CommandText = $@"
                 INSERT OR REPLACE INTO schema_info (key, value) VALUES ('schema_version', '{LearnerProgression.DefaultSchemaVersion}');
                 INSERT OR REPLACE INTO schema_info (key, value) VALUES ('store_revision', '1');
@@ -162,67 +203,67 @@ public sealed class SqliteLearnerStore : ILearnerStore
             await initCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
             var defaultProgression = LearnerProgression.CreateFresh();
-            await SaveProgressionAsync(defaultProgression, cancellationToken).ConfigureAwait(false);
+            await SaveProgressionOnConnectionAsync(connection, defaultProgression, cancellationToken).ConfigureAwait(false);
         }
         else if (version == 1)
         {
-            await MigrateV1ToV2Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV2ToV3Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV3ToV4Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV4ToV5Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV5ToV6Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV6ToV7Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV7ToV8Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV8ToV9Async(_connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV1ToV2Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV2ToV3Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV3ToV4Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV4ToV5Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV5ToV6Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV6ToV7Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV7ToV8Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV8ToV9Async(connection, cancellationToken).ConfigureAwait(false);
         }
         else if (version == 2)
         {
-            await MigrateV2ToV3Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV3ToV4Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV4ToV5Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV5ToV6Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV6ToV7Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV7ToV8Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV8ToV9Async(_connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV2ToV3Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV3ToV4Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV4ToV5Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV5ToV6Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV6ToV7Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV7ToV8Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV8ToV9Async(connection, cancellationToken).ConfigureAwait(false);
         }
         else if (version == 3)
         {
-            await MigrateV3ToV4Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV4ToV5Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV5ToV6Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV6ToV7Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV7ToV8Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV8ToV9Async(_connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV3ToV4Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV4ToV5Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV5ToV6Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV6ToV7Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV7ToV8Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV8ToV9Async(connection, cancellationToken).ConfigureAwait(false);
         }
         else if (version == 4)
         {
-            await MigrateV4ToV5Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV5ToV6Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV6ToV7Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV7ToV8Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV8ToV9Async(_connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV4ToV5Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV5ToV6Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV6ToV7Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV7ToV8Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV8ToV9Async(connection, cancellationToken).ConfigureAwait(false);
         }
         else if (version == 5)
         {
-            await MigrateV5ToV6Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV6ToV7Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV7ToV8Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV8ToV9Async(_connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV5ToV6Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV6ToV7Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV7ToV8Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV8ToV9Async(connection, cancellationToken).ConfigureAwait(false);
         }
         else if (version == 6)
         {
-            await MigrateV6ToV7Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV7ToV8Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV8ToV9Async(_connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV6ToV7Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV7ToV8Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV8ToV9Async(connection, cancellationToken).ConfigureAwait(false);
         }
         else if (version == 7)
         {
-            await MigrateV7ToV8Async(_connection, cancellationToken).ConfigureAwait(false);
-            await MigrateV8ToV9Async(_connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV7ToV8Async(connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV8ToV9Async(connection, cancellationToken).ConfigureAwait(false);
         }
         else if (version == 8)
         {
-            await MigrateV8ToV9Async(_connection, cancellationToken).ConfigureAwait(false);
+            await MigrateV8ToV9Async(connection, cancellationToken).ConfigureAwait(false);
         }
         else if (version == LearnerProgression.DefaultSchemaVersion)
         {
@@ -233,19 +274,14 @@ public sealed class SqliteLearnerStore : ILearnerStore
             throw new InvalidOperationException($"Unsupported database schema version {version}. Maximum supported version is {LearnerProgression.DefaultSchemaVersion}.");
         }
 
-        await CreateV6IndexesAsync(_connection, cancellationToken).ConfigureAwait(false);
-
-        lock (_lock)
-        {
-            _isInitialized = true;
-        }
+        await CreateV6IndexesAsync(connection, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<LearnerSnapshot> LoadSnapshotAsync(CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
 
-        var (version, revision) = await ReadSchemaInfoAsync(cancellationToken).ConfigureAwait(false);
+        var (version, revision) = await ReadSchemaInfoAsync(_connection, cancellationToken).ConfigureAwait(false);
         if (version > LearnerProgression.DefaultSchemaVersion)
         {
             throw new InvalidOperationException($"Unsupported database schema version {version}.");
@@ -281,7 +317,7 @@ public sealed class SqliteLearnerStore : ILearnerStore
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
 
-        var (version, revision) = await ReadSchemaInfoAsync(cancellationToken).ConfigureAwait(false);
+        var (version, revision) = await ReadSchemaInfoAsync(_connection, cancellationToken).ConfigureAwait(false);
         if (version > LearnerProgression.DefaultSchemaVersion)
         {
             throw new InvalidOperationException($"Unsupported database schema version {version}.");
@@ -1110,14 +1146,16 @@ public sealed class SqliteLearnerStore : ILearnerStore
         }
     }
 
-    private async Task<(int version, long revision)> ReadSchemaInfoAsync(CancellationToken cancellationToken)
+    private static async Task<(int version, long revision)> ReadSchemaInfoAsync(
+        SqliteConnection? connection,
+        CancellationToken cancellationToken)
     {
-        if (_connection is null)
+        if (connection is null)
         {
             return (0, 0);
         }
 
-        using var cmd = _connection.CreateCommand();
+        using var cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT key, value FROM schema_info;";
         using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
@@ -1472,12 +1510,18 @@ public sealed class SqliteLearnerStore : ILearnerStore
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
 
-        if (_connection is null)
+        if (_connection is { } connection)
         {
-            return;
+            await SaveProgressionOnConnectionAsync(connection, progression, cancellationToken).ConfigureAwait(false);
         }
+    }
 
-        using var cmd = _connection.CreateCommand();
+    private static async Task SaveProgressionOnConnectionAsync(
+        SqliteConnection connection,
+        LearnerProgression progression,
+        CancellationToken cancellationToken)
+    {
+        using var cmd = connection.CreateCommand();
         cmd.CommandText = @"
             INSERT INTO learner_progression (id, practice_position, curriculum_stage, updated_at)
             VALUES (1, @practice_position, @curriculum_stage, @updated_at)
@@ -1491,7 +1535,7 @@ public sealed class SqliteLearnerStore : ILearnerStore
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         foreach (var operation in progression.OperationProgressions.Values)
         {
-            using var operationCmd = _connection.CreateCommand();
+            using var operationCmd = connection.CreateCommand();
             operationCmd.CommandText = @"
                 INSERT INTO operation_progression (operation, band_index, band_started_practice_position)
                 VALUES (@operation, @band, @start)

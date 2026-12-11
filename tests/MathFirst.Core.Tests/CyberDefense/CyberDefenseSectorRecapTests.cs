@@ -6,7 +6,9 @@ using Microsoft.Data.Sqlite;
 
 public sealed class CyberDefenseSectorRecapTests : IDisposable
 {
+    internal const string DeleteFirstReceipt = "DELETE FROM gameplay_receipt_ledger WHERE submission_id = 'answer-0';";
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "MathFirstSectorRecap_" + Guid.NewGuid().ToString("N"));
+    internal string FixtureDirectory => _directory;
     private readonly SqliteGameplayStore _store;
     private readonly List<CyberDefenseReceiptRecord> _receipts = [];
     private IGameplayStore Store => _store;
@@ -106,7 +108,7 @@ public sealed class CyberDefenseSectorRecapTests : IDisposable
     }
 
     [Theory]
-    [InlineData("DELETE FROM gameplay_receipt_ledger WHERE submission_id = 'answer-0';")]
+    [InlineData(DeleteFirstReceipt)]
     [InlineData("UPDATE gameplay_receipt_ledger SET awarded_xp = NULL, player_level_after = NULL, cumulative_xp_after = NULL WHERE submission_id = 'answer-0';")]
     [InlineData("UPDATE gameplay_receipt_ledger SET player_level_after = 7 WHERE submission_id = 'answer-0';")]
     public async Task MissingOrLegacyOrInconsistentEvidence_FailsClosed(string corruption)
@@ -134,7 +136,11 @@ public sealed class CyberDefenseSectorRecapTests : IDisposable
 
     private async Task Mutate(string sql)
     {
-        using var connection = new SqliteConnection($"Data Source={Store.StoragePath}");
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Store.StoragePath,
+            Pooling = false
+        }.ToString());
         await connection.OpenAsync();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -204,7 +210,7 @@ public sealed class CyberDefenseSectorRecapTests : IDisposable
     }
 
     [Theory]
-    [InlineData("DELETE FROM gameplay_receipt_ledger WHERE submission_id = 'answer-0';")]
+    [InlineData(DeleteFirstReceipt)]
     [InlineData("UPDATE gameplay_receipt_ledger SET awarded_xp = NULL, player_level_after = NULL, cumulative_xp_after = NULL WHERE submission_id = 'answer-0';")]
     [InlineData("UPDATE gameplay_receipt_ledger SET player_level_after = 7 WHERE submission_id = 'answer-0';")]
     public async Task TerminalRunSummary_MissingLegacyOrInconsistentEvidence_AndPendingReset_FailsClosed(string corruption)
@@ -230,7 +236,6 @@ public sealed class CyberDefenseSectorRecapTests : IDisposable
     public void Dispose()
     {
         _store.Dispose();
-        SqliteConnection.ClearAllPools();
         Directory.Delete(_directory, recursive: true);
     }
 }

@@ -15,7 +15,6 @@ using MathFirst.Domain.Curriculum;
 using MathFirst.Domain.CyberDefense;
 using MathFirst.Infrastructure.Sqlite;
 using MathFirst.Infrastructure.Sqlite.Gameplay;
-using Microsoft.Data.Sqlite;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -35,6 +34,7 @@ public sealed class Issue112SyntheticPersonaSimulationTests : IDisposable
     private static readonly PersonaProfile FluentPersona = new("C-Fluent", Seed: 20261030, Attempts: 80, CorrectProbability: 0.98, MinLatencyMs: 700, MaxLatencyMs: 1400, PersistentWeakFactId: null);
 
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), "MathFirstPersonaSim_" + Guid.NewGuid().ToString("N"));
+    internal string FixtureDirectory => _tempDir;
     private readonly ITestOutputHelper _output;
 
     public Issue112SyntheticPersonaSimulationTests(ITestOutputHelper output)
@@ -45,7 +45,6 @@ public sealed class Issue112SyntheticPersonaSimulationTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
         try
         {
             if (Directory.Exists(_tempDir))
