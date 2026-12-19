@@ -2065,6 +2065,12 @@ Package `MF-CYBER-006` ([Issue #85](https://github.com/Tachiguro/MathFirst/issue
 
 Focused RED results covered the incomplete composite, the missing Music control, and the absent evolving score, adaptive transition and mixed playback. In the Gate C remediation, two F1 PCM comparisons and five F2 owner-retirement assertions failed on the previous candidate. All eight corrected playback cases passed, including loss from the retiring owner during teardown. The tests use synthetic stores, fake visual clocks and controlled output. Native compilation establishes platform bindings. Physical listening, policy behavior on hardware, runtime routing and device acceptance are `NOT_RUN`. [Architecture and bounds](decisions/ADR-0015-adaptive-combat-audio.md)
 
+### Issue #159 Android game audio eligibility
+
+`AndroidGameAudioEligibilityTests` runs the production Android adapter and audio driver against synthetic platform services on the .NET test host. It checks startup with eligible normal, silent, vibrate and Do Not Disturb states. It exercises policy changes during focus acquisition and at track start, stream mute and zero volume, focus denial and loss (including transient loss and ducking), noisy-route cancellation, receiver teardown and rejection of requests from an interrupted lease. The neighboring audio, combat and preference tests cover lifecycle, independent settings and stale-cue prevention.
+
+The host tests exercise the legacy focus path with synthetic callbacks. The Android target compiles the native bindings for both focus paths. The synthetic stream state tests application behavior when Android reports media mute. Actual system enforcement and audible output require physical tests with Do Not Disturb configured to allow and to suppress media. Physical listening and device acceptance for Issue #159 are `NOT_RUN`. [Issue #159](https://github.com/Tachiguro/MathFirst/issues/159)
+
 ## 53. Issue #157 Native apksigner Certificate-Output Compatibility
 
 [Issue #157](https://github.com/Tachiguro/MathFirst/issues/157) restores compatibility between `AndroidApkValidator.VerifyApkSignatureAndExtractSigner` and Android build-tools `37.0.0` `apksigner` (reporting `apksigner version` `0.9`) without weakening cryptographic verification, single-signer enforcement, or development-debug signer classification.

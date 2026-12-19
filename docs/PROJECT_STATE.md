@@ -33,6 +33,8 @@ An eligible foreground answer grants one playback opportunity. A matching, newly
 
 [Issue #145](https://github.com/Tachiguro/MathFirst/issues/145) mixes redesigned effects and procedural ambience as original 24 kHz mono PCM. The combat coordinator projects normal or boss ambience directly from the authoritative run state. A fresh matching boss-completion receipt adds a bounded victory phrase. Music Off invalidates that phrase even when Music is re-enabled between render blocks. Both lanes share one foreground output. Android releases its `AudioTrack` and focus before switching between cue-only and music-active policy. Windows uses a shared WASAPI stream. [Audio architecture and resource limits](decisions/ADR-0015-adaptive-combat-audio.md)
 
+Android submits audio with game usage and requires an unmuted music stream with positive volume. Silent or vibrate ringer settings and Do Not Disturb do not independently stop playback. Android enforces actual media restrictions, and an interruption observed by the adapter still requires fresh eligible entry. [Issue #159](https://github.com/Tachiguro/MathFirst/issues/159)
+
 `mathfirst.cyber_defense.music_enabled` adds one local boolean under the existing `USER_DATA` profile. Music defaults Off. Sound Effects and Haptic Feedback retain their respective defaults and saved values. Settings UI reset restores the audio defaults, full preference reset removes the audio keys, and practice-only reset preserves them. Audio runs offline without dependencies, permissions, networking, accounts, telemetry, database changes, or backup rule changes. Physical listening and device acceptance are `NOT_RUN`. [Test coverage and limits](TESTING.md#52-issue-145-adaptive-cyber-defense-audio)
 
 ---
